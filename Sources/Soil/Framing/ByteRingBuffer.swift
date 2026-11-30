@@ -20,6 +20,11 @@ public final class ByteRingBuffer {
     /// The total capacity of the buffer
     public let capacity: Int
 
+    /// The number of bytes that can be written before the buffer is full
+    public var freeCapacity: Int {
+        capacity - count
+    }
+
     /// Indicate if new elements should overwrite the oldest if the buffer is full
     public var overwriteWhenFull: Bool
 
@@ -90,11 +95,12 @@ public final class ByteRingBuffer {
         var out: [UInt8] = []
         out.reserveCapacity(count)
 
-        for _ in 0..<count {
-            out.append(buffer[head])
-            head = (head + 1) % capacity
-        }
+        // Copy the bytes in at most two segments, if the data wraps around the end of the storage
+        let firstSegment = min(count, capacity - head)
+        out.append(contentsOf: buffer[head..<head + firstSegment])
+        out.append(contentsOf: buffer[0..<count - firstSegment])
 
+        head = (head + count) % capacity
         self.count -= count
         return out
     }
@@ -141,7 +147,7 @@ public final class ByteRingBuffer {
     /**
      Finds first occurrence of byte sequence.
      - Parameter sequence: The byte sequence to locate in the buffer.
-     - Returns: The offset where the sequence starts, or `nil`` if the sequence could not be found.
+     - Returns: The offset where the sequence starts, or `nil` if the sequence could not be found.
      */
     public func findSequence(_ sequence: [UInt8]) -> Int? {
 
