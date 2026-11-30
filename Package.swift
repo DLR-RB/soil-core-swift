@@ -1,6 +1,11 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
+let swiftSettings: [SwiftSetting] = [
+    .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+    .enableUpcomingFeature("InferIsolatedConformances")
+]
+
 let package = Package(
     name: "soil-swift",
     platforms: [
@@ -14,22 +19,30 @@ let package = Package(
             name: "Soil",
             targets: ["Soil"]
         ),
+        .library(
+            name: "SoilFileStorage",
+            targets: ["SoilFileStorage"]
+        ),
     ],
     targets: [
         .target(
             name: "Soil",
-            swiftSettings: [
-                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
-                .enableUpcomingFeature("InferIsolatedConformances")
-            ]
+            swiftSettings: swiftSettings
+        ),
+        .target(
+            name: "SoilFileStorage",
+            dependencies: ["Soil"],
+            swiftSettings: swiftSettings
         ),
         .testTarget(
             name: "SoilTests",
             dependencies: ["Soil"],
-            swiftSettings: [
-                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
-                .enableUpcomingFeature("InferIsolatedConformances")
-            ]
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "SoilFileStorageTests",
+            dependencies: ["Soil", "SoilFileStorage"],
+            swiftSettings: swiftSettings
         ),
     ]
 )
