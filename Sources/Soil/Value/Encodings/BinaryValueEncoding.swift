@@ -22,6 +22,17 @@ import Foundation
  A varint has at most 9 bytes: The 9th byte has no continuation bit, and contains the 8 most significant bits.
  This is the same as the varints of Protocol Buffers for values below 2^56.
 
+ ### Implementation details
+
+ The specification leaves some behaviour to the implementation. This encoding behaves as follows:
+
+ - **Equivalent strings:** Map keys are compared using Unicode canonical equivalence.
+   Equivalent keys with different bytes are treated as duplicates, and the last entry is used.
+ - **Deterministic encoding:** Map entries are sorted by key (using the ordering of `String`),
+   and varints and counts always use the shortest form. The decoder also accepts non-minimal varints.
+ - **Nesting:** Values with more than 512 nested lists and maps are rejected.
+ - **Integers:** Integers are converted to `Int` by truncation, which only affects platforms where `Int` has less than 64 bits.
+
  - Note: The type codes and the layout are part of the format, and must not be changed.
  */
 public struct BinaryValueEncoding: ValueEncoding {
