@@ -13,6 +13,9 @@ public actor NoLogger: Logger {
     /// The internal level, just to allow setting and getting the level.
     private var level: LogLevel = .warning
 
+    /// Create a logger that ignores all messages
+    public init() { }
+
     /**
      Set the filtering level for this logger.
 
