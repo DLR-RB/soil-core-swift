@@ -305,7 +305,8 @@ struct SyncByteLengthFramingTests {
 
         let frame = try await framing.encodeForStream([1, 2, 3, 4])
         // Noise larger than the buffer, followed by a complete and an incomplete frame
-        let stream = [UInt8](repeating: 9, count: 40) + frame + frame.prefix(5)
+        let noise = [UInt8](repeating: 9, count: 40)
+        let stream: [UInt8] = noise + frame + Array(frame.prefix(5))
 
         #expect(await framing.processStreamBytes(stream) == [[1, 2, 3, 4]])
         #expect(await framing.processStreamBytes(Array(frame.dropFirst(5))) == [[1, 2, 3, 4]])
