@@ -22,6 +22,24 @@ import Foundation
  followed by the optional timestamp as a big endian double, and the content of the value.
 
  Values, strings and varints are encoded as described in ``BinaryValueEncoding``.
+
+ ### Implementation details
+
+ The specification leaves some behaviour to the implementation. This encoding behaves as follows:
+
+ - **Timestamps:** ``Timestamp`` is a `Date`, which stores the time relative to 2001.
+   Decoded timestamps may therefore be rounded slightly (by about one unit in the last place),
+   values very close to zero become `0`, and `-0` becomes `0`.
+ - **Equivalent strings:** Child names are compared using Unicode canonical equivalence.
+   Equivalent names with different bytes are treated as duplicates, and the last child is used.
+ - **Deterministic encoding:** Children are sorted by name (using the ordering of `String`),
+   and varints and counts always use the shortest form.
+   Samples are not sorted, and are written in the order of the tree.
+   The decoder also accepts non-minimal varints, and extended counts below 15.
+ - **Nesting:** Trees, lists and maps share one nesting counter, where the root tree counts as the first level.
+   Messages with more than 512 levels are rejected.
+ - **Integers:** Negative counts and depths are encoded as zero, and decoded counts and depths are clamped to `Int.max`.
+   Ids are converted to `Int` by truncation, which only affects platforms where `Int` has less than 64 bits.
  */
 public final class BinaryMessageEncoding: Sendable {
 
