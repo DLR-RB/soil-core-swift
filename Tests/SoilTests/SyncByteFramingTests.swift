@@ -232,6 +232,97 @@ struct SyncByteLengthFramingTests {
         #expect(messages[0] == [33])
     }
 
+    @Test("Sync bytes split after noise")
+    func keepsPartialSyncAfterNoise() async {
+        let framing = SyncByteLengthFraming(syncBytes: sync)
+
+        // The buffer contains enough bytes for a header, but only the first sync byte
+        #expect(await framing.processStreamBytes([9, 9, 9, 0xAA]).isEmpty)
+        #expect(await framing.bufferedBytes == 1)
+
+        let messages = await framing.processStreamBytes([0x55, 0x00, 0x01, 42])
+
+        #expect(messages == [[42]])
+        #expect(await framing.bufferedBytes == 0)
+    }
+
+    @Test("Longer sync bytes split across chunks")
+    func keepsPartialLongSync() async {
+        let framing = SyncByteLengthFraming(syncBytes: [1, 2, 3])
+
+        // Contains `1, 2` twice, only the end may be kept
+        #expect(await framing.processStreamBytes([1, 2, 9, 9, 9, 1, 2]).isEmpty)
+        #expect(await framing.bufferedBytes == 2)
+
+        let messages = await framing.processStreamBytes([3, 0x00, 0x01, 7])
+
+        #expect(messages == [[7]])
+    }
+
+    @Test("Discard noise")
+    func discardsNoise() async {
+        let framing = SyncByteLengthFraming(syncBytes: sync)
+
+        #expect(await framing.processStreamBytes([1, 2, 3, 4, 5, 0x55]).isEmpty)
+        #expect(await framing.bufferedBytes == 0)
+    }
+
+    @Test("False sync start")
+    func ignoresFalseSyncStart() async {
+        let framing = SyncByteLengthFraming(syncBytes: sync)
+
+        let messages = await framing.processStreamBytes([0xAA, 9, 0xAA, 0x55, 0x00, 0x01, 5])
+
+        #expect(messages == [[5]])
+    }
+
+    @Test("Chunk larger than buffer")
+    func decodesChunkLargerThanBuffer() async throws {
+        // Buffer size will be 17
+        let framing = SyncByteLengthFraming(
+            syncBytes: sync,
+            maxPayloadLength: 4
+        )
+
+        let payloads: [[UInt8]] = (0..<10).map { [UInt8](repeating: $0, count: 4) }
+        var stream: [UInt8] = []
+        for payload in payloads {
+            stream += try await framing.encodeForStream(payload)
+        }
+
+        let messages = await framing.processStreamBytes(stream)
+
+        #expect(messages == payloads)
+        #expect(await framing.bufferedBytes == 0)
+    }
+
+    @Test("Incomplete frame in large chunk")
+    func keepsIncompleteFrameOfLargeChunk() async throws {
+        let framing = SyncByteLengthFraming(
+            syncBytes: sync,
+            maxPayloadLength: 4
+        )
+
+        let frame = try await framing.encodeForStream([1, 2, 3, 4])
+        // Noise larger than the buffer, followed by a complete and an incomplete frame
+        let stream = [UInt8](repeating: 9, count: 40) + frame + frame.prefix(5)
+
+        #expect(await framing.processStreamBytes(stream) == [[1, 2, 3, 4]])
+        #expect(await framing.processStreamBytes(Array(frame.dropFirst(5))) == [[1, 2, 3, 4]])
+    }
+
+    @Test("Payload too large")
+    func rejectsLargePayload() async {
+        let framing = SyncByteLengthFraming(
+            syncBytes: sync,
+            maxPayloadLength: 4
+        )
+
+        await #expect(throws: SyncByteLengthFraming.FramingError.self) {
+            try await framing.encodeForStream([1, 2, 3, 4, 5])
+        }
+    }
+
     @Test("Encode and decode")
     func roundTripEncodeDecode() async throws {
         let framing = SyncByteLengthFraming(syncBytes: sync)
