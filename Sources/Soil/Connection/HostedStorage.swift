@@ -6,6 +6,9 @@
  Request messages received over the connection are processed, and the requested data is returned.
  Data received over the connection is inserted into the provided storage.
  Deletion requests are also executed.
+
+ - Note: Received messages are processed concurrently, so the execution order is not guaranteed.
+   A request received after a data message may be processed before the data is stored.
  */
 public actor HostedStorage {
 
@@ -42,7 +45,9 @@ public actor HostedStorage {
     // MARK: Response handling
 
     /**
-     Process a data message, by checking which request it matches
+     Process a data message by inserting the data into the storage.
+
+     The `id` of data messages is not used, since SOIL has no acknowledgements.
      - Parameter message: The received data message
      */
     private func didReceive(data message: Message) async {
@@ -50,15 +55,9 @@ public actor HostedStorage {
         // Schedule the insert
         let request = storage.accept(message.data, for: message.path)
 
-        // Always wait for the insert to complete, even if no acknowledgement is needed,
-        // so that subsequent messages (e.g. reads) can't overtake the insertion.
+        // Wait for the insert, so that the request of the received message completes after the data is stored.
+        // Note: This does not guarantee that subsequent messages are processed after the insertion.
         await request.wait()
-
-        // Check if the request expects a response
-        guard let id = message.id else {
-            return
-        }
-        send(.acknowledge(id, to: message.path))
     }
 
     /**
@@ -66,26 +65,33 @@ public actor HostedStorage {
      - Parameter message: The data request
      */
     private func didReceive(request message: Message) async {
+        // Negative counts are treated as zero
+        let limit = message.count.map { max(0, $0) }
         // TODO: Schedule this on another thread to not block other requests in the meantime?
         let tree = await storage.tree(
             for: message.path,
             from: message.time,
             to: message.end,
             depth: message.depth,
-            limitPerNode: message.count)
+            limitPerNode: limit)
 
-        guard let id = message.id else {
-            send(tree: tree, path: message.path, request: nil, count: nil)
+        // Requests without an id produce responses without an id
+        let id = message.id
+
+        guard limit != 0 else {
+            // A count of zero requests the existing nodes without samples, which are sent in a single message
+            send(.tree(tree, for: message.path, inResponseTo: id, totalMessages: 1))
             return
         }
 
         let count = tree.numberOfNodesWithSamples
         guard count > 0 else {
-            // Send at least one message if a request id is present
+            // Without data (also if access is restricted), a single empty message is sent
             send(.samples([], for: message.path, inResponseTo: id, totalMessages: 1))
             return
         }
 
+        // The count is set in every message of the response, also if the request has no id
         send(tree: tree, path: message.path, request: id, count: count)
     }
 
@@ -98,8 +104,7 @@ public actor HostedStorage {
      */
     private func send(tree: any SampleTree, path: Path, request: Int?, count: Int?) {
         if !tree.samples.isEmpty {
-            // TODO: Should we send an empty message for existing tree nodes without a value?
-            // If we change this, then the `count` needs to be adjusted as well.
+            // Nodes without samples are omitted, which is allowed for requests with a count other than zero
             let message = Message.samples(tree.samples, for: path, inResponseTo: request, totalMessages: count)
             send(message)
         }
@@ -112,21 +117,17 @@ public actor HostedStorage {
     /**
      The central point to process deletion requests received over the connection.
      - Parameter message: The deletion request message received over the connection.
-     - Note: This function waits for the deletion to be completed and then sends an acknowledgement
+     - Note: This function waits for the deletion to be completed. No response is sent.
      */
     private func didReceive(deletion message: Message) async {
         // Schedule the deletion
-        let request = storage.delete(path: message.path, from: message.time, to: message.end, depth: message.depth)
+        // Negative counts are treated as zero
+        let limit = message.count.map { max(0, $0) }
+        let request = storage.delete(path: message.path, from: message.time, to: message.end, depth: message.depth, limitPerNode: limit)
 
-        // Always wait for the delete to complete, even if no acknowledgement is needed,
-        // so that subsequent messages (e.g. reads) can't overtake the deletion.
+        // Wait for the deletion, so that the request of the received message completes after the data is deleted.
+        // Note: This does not guarantee that subsequent messages are processed after the deletion.
         await request.wait()
-
-        // Check if the request expects a response
-        guard let requestId = message.id else {
-            return
-        }
-        send(.acknowledge(requestId, to: message.path))
     }
 }
 
@@ -189,10 +190,11 @@ extension HostedStorage: Storage {
      This is the singular function to serve all data retrieval needs.
 
      The sort order of the result is:
-     - ascending, if `end = nil`
-     - descending, if `end != nil` and `start = nil`
+     - descending (newest first), if `start = nil`
+     - ascending (oldest first), if `start != nil` and `end = nil`
      - ascending, if `start < end`
      - descending, if `start > end`
+     - no samples, if `start == end`
 
      The `limitPerNode` is applied in sort order.
 
@@ -215,10 +217,11 @@ extension HostedStorage: Storage {
      - Parameter start: The start of the interval to delete (exclusive, defaults to `nil`, meaning from beginning of time)
      - Parameter end: The end of the interval to delete (inclusive, defaults to `nil`, meaning to end of time)
      - Parameter depth: The number of levels to include for deletion below the given path
+     - Parameter limitPerNode: The maximum number of samples to delete for each node, in sort order (`nil` deletes all matching samples)
      - Returns: A request that can be used to wait until completion
      */
     @discardableResult
-    public nonisolated func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?) -> any Request {
-        storage.delete(path: path, from: start, to: end, depth: depth)
+    public nonisolated func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> any Request {
+        storage.delete(path: path, from: start, to: end, depth: depth, limitPerNode: limitPerNode)
     }
 }

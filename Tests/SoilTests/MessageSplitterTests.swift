@@ -4,7 +4,7 @@ import Foundation
 
 private actor TestMessageReceiver: MessageReceiver {
 
-    private var count = 0
+    private(set) var messages: [Message] = []
 
     @discardableResult
     public nonisolated func accept(message: Message) -> any Request {
@@ -14,57 +14,33 @@ private actor TestMessageReceiver: MessageReceiver {
     }
 
     private func didReceive(message: Message) {
-        count += 1
+        messages.append(message)
     }
 
     func getCount() -> Int {
-        count
+        messages.count
     }
 }
 
-private actor TestReceiver: Receiver {
-
-    private var count = 0
-
-    private var last: (any SampleTree, Path)?
-
-    nonisolated func accept(_ tree: any SampleTree, for path: Path) -> any Request {
-        AsyncRequest {
-            await self.store(tree, for: path)
-        }
-    }
-
-    func store(_ tree: any SampleTree, for path: Path) {
-        count += 1
-        last = (tree, path)
-    }
-
-    func getCount() -> Int {
-        count
-    }
-
-    func getLast() -> (tree: any SampleTree, path: Path)? {
-        last
-    }
-}
+/// A tree with samples on several levels
+private let testTree = ImmutableSampleTree(
+    samples: [.init(value: .string("a"), timeIntervalSince1970: 1)],
+    children: [
+        "b" : ImmutableSampleTree(
+            samples: [.init(value: .string("b"), timeIntervalSince1970: 2)],
+            children: [
+                "c" : ImmutableSampleTree(value: .string("c"), timestamp: .init(timeIntervalSince1970: 3))
+            ]
+        ),
+        "d" : ImmutableSampleTree(value: .string("d"), timestamp: .init(timeIntervalSince1970: 4))
+    ]
+)
 
 @Suite("Message Splitter")
 struct MessageSplitterTests {
 
-    @Test("Split Tree with single samples")
-    func splitTree() async {
-        let tree = ImmutableSampleTree(
-            samples: [.init(value: .string("a"), timeIntervalSince1970: 1)],
-            children: [
-                "b" : ImmutableSampleTree(
-                    samples: [.init(value: .string("b"), timeIntervalSince1970: 2)],
-                    children: [
-                        "c" : ImmutableSampleTree(value: .string("c"), timestamp: .init(timeIntervalSince1970: 3))
-                    ]
-                ),
-                "d" : ImmutableSampleTree(value: .string("d"), timestamp: .init(timeIntervalSince1970: 4))
-            ]
-        )
+    @Test("Data messages without id are not split")
+    func noSplitWithoutId() async throws {
         let connections = await BidirectionalConnection()
         let connection = await connections.one.apply(encoding: JsonEncoding())
         let receivingConnection = await connections.two.apply(encoding: JsonEncoding())
@@ -73,92 +49,89 @@ struct MessageSplitterTests {
 
         let splitter = await DataMessageSplitter(wrapping: connection)
 
-        await splitter.send(message: .tree(tree, for: ["xyz"])).wait()
+        await splitter.send(message: .tree(testTree, for: ["xyz"])).wait()
 
-        let count = await receiver.getCount()
-        #expect(count == 4)
+        let messages = await receiver.messages
+        let message = try #require(messages.first)
+        #expect(messages.count == 1)
+        #expect(message.id == nil)
+        #expect(message.count == nil)
+        #expect(message.data.isEqual(to: testTree))
     }
 
-    @Test("Send multiple messages with request")
-    func sendMultipleMessages() async throws {
-        let tree = ImmutableSampleTree(
-            samples: [.init(value: .string("a"), timeIntervalSince1970: 1)],
-            children: [
-                "b" : ImmutableSampleTree(
-                    samples: [.init(value: .string("b"), timeIntervalSince1970: 2)],
-                    children: [
-                        "c" : ImmutableSampleTree(value: .string("c"), timestamp: .init(timeIntervalSince1970: 3))
-                    ]
-                ),
-                "d" : ImmutableSampleTree(value: .string("d"), timestamp: .init(timeIntervalSince1970: 4))
-            ]
-        )
-
+    @Test("Split response with single samples")
+    func splitResponse() async {
         let connections = await BidirectionalConnection()
-        // Create the connection that sends the batched messages
         let connection = await connections.one.apply(encoding: JsonEncoding())
+        let receivingConnection = await connections.two.apply(encoding: JsonEncoding())
+        let receiver = TestMessageReceiver()
+        await receivingConnection.setReceiver(receiver).wait()
+
         let splitter = await DataMessageSplitter(wrapping: connection)
 
-        // Create the receiver that recombines them
-        let receivingConnection = await connections.two.apply(encoding: JsonEncoding())
-        let receiver = TestReceiver()
-        let combiner = await RemoteTransmitter(receiver: receiver, connection: receivingConnection, batchTimeout: 1.5)
+        await splitter.send(message: .tree(testTree, for: ["xyz"], inResponseTo: 123, totalMessages: 1)).wait()
 
-        // Send the samples of A
-        let path: Path = ["xyz"]
-        let treeA = ImmutableSampleTree(samples: tree.samples)
-        await splitter.send(message: .tree(treeA, for: path, inResponseTo: 123, totalMessages: 3)).wait()
-
-        // Send the tree at B, including C
-        await splitter.send(message: .tree(tree.children["b"]!, for: path + ["b"], inResponseTo: 123, totalMessages: 3)).wait()
-
-        // Send D
-        await splitter.send(message: .tree(tree.children["d"]!, for: path + ["d"], inResponseTo: 123, totalMessages: 3)).wait()
-
-        let count = await receiver.getCount()
-        #expect(count == 1)
-        let received = try #require(await receiver.getLast())
-        #expect(received.path == path)
-        #expect(received.tree.isEqual(to: tree))
-
-        // Use variable to prevent warning
-        await combiner.setReceiver(receiver).wait()
+        let messages = await receiver.messages
+        #expect(messages.count == 4)
+        #expect(messages.allSatisfy { $0.id == 123 && $0.count == 4 && $0.data.totalNumberOfSamples == 1 })
     }
 
-    @Test("Receive messages as single tree")
-    func recombineMessages() async throws {
-        let tree = ImmutableSampleTree(
-            samples: [.init(value: .string("a"), timeIntervalSince1970: 1)],
-            children: [
-                "b" : ImmutableSampleTree(
-                    samples: [.init(value: .string("b"), timeIntervalSince1970: 2)],
-                    children: [
-                        "c" : ImmutableSampleTree(value: .string("c"), timestamp: .init(timeIntervalSince1970: 3))
-                    ]
-                ),
-                "d" : ImmutableSampleTree(value: .string("d"), timestamp: .init(timeIntervalSince1970: 4))
-            ]
-        )
+    @Test("Response split over several messages")
+    func splitMultipleMessages() async {
         let connections = await BidirectionalConnection()
-        // Create the connection that sends the batched messages
         let connection = await connections.one.apply(encoding: JsonEncoding())
+        let receivingConnection = await connections.two.apply(encoding: JsonEncoding())
+        let receiver = TestMessageReceiver()
+        await receivingConnection.setReceiver(receiver).wait()
+
         let splitter = await DataMessageSplitter(wrapping: connection)
 
-        // Create the receiver that recombines them
-        let receivingConnection = await connections.two.apply(encoding: JsonEncoding())
-        let receiver = TestReceiver()
-        let combiner = await RemoteTransmitter(receiver: receiver, connection: receivingConnection, batchTimeout: 1.5)
-
+        // Send the samples of the root, the tree at B (including C), and D
         let path: Path = ["xyz"]
-        await splitter.send(message: .tree(tree, for: path)).wait()
+        await splitter.send(message: .tree(ImmutableSampleTree(samples: testTree.samples), for: path, inResponseTo: 123, totalMessages: 3)).wait()
+        await splitter.send(message: .tree(testTree.children["b"]!, for: path + ["b"], inResponseTo: 123, totalMessages: 3)).wait()
+        #expect(await receiver.getCount() == 0, "Messages are only sent once the response is complete")
+        await splitter.send(message: .tree(testTree.children["d"]!, for: path + ["d"], inResponseTo: 123, totalMessages: 3)).wait()
 
-        let count = await receiver.getCount()
-        #expect(count == 1)
-        let received = try #require(await receiver.getLast())
-        #expect(received.path == path)
-        #expect(received.tree.isEqual(to: tree))
+        let messages = await receiver.messages
+        #expect(messages.count == 4)
+        #expect(messages.allSatisfy { $0.id == 123 && $0.count == 4 })
+    }
 
-        // Use variable to prevent warning
-        await combiner.setReceiver(receiver).wait()
+    @Test("Empty responses are forwarded")
+    func emptyResponse() async throws {
+        let connections = await BidirectionalConnection()
+        let connection = await connections.one.apply(encoding: JsonEncoding())
+        let receivingConnection = await connections.two.apply(encoding: JsonEncoding())
+        let receiver = TestMessageReceiver()
+        await receivingConnection.setReceiver(receiver).wait()
+
+        let splitter = await DataMessageSplitter(wrapping: connection)
+
+        await splitter.send(message: .samples([], for: ["xyz"], inResponseTo: 5, totalMessages: 1)).wait()
+
+        let message = try #require(await receiver.messages.first)
+        #expect(await receiver.getCount() == 1)
+        #expect(message.id == 5)
+        #expect(message.count == 1)
+        #expect(message.path == ["xyz"])
+    }
+
+    @Test("Split responses are collected by the requester")
+    func recombineResponse() async throws {
+        let storage = InMemoryStorage()
+        await storage.accept(testTree, for: ["xyz"]).wait()
+
+        let connections = await BidirectionalConnection()
+        // The hosting side splits its responses
+        let splitter = await DataMessageSplitter(wrapping: connections.one.apply(encoding: JsonEncoding()))
+        let hosted = await HostedStorage(hosting: storage, through: splitter)
+
+        // The requesting side collects the responses into a single tree
+        let remote = await RemoteStorage(connection: connections.two.apply(encoding: JsonEncoding()), requestTimeout: 5)
+
+        let tree = await remote.tree(for: ["xyz"], from: nil, to: nil, depth: nil, limitPerNode: nil)
+        #expect(tree.isEqual(to: testTree))
+        _ = hosted
     }
 }

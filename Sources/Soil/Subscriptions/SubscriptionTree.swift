@@ -74,7 +74,8 @@ final class SubscriptionTree {
      - Parameter depth: The depth of the inclusion (nil indicates the full sub-tree)
      */
     public func include(_ path: Path, depth: Int?) {
-        findOrCreateNode(for: path).include(depth: depth)
+        // Negative depths are treated as zero
+        findOrCreateNode(for: path).include(depth: depth.map { max(0, $0) })
     }
 
     /**
@@ -83,7 +84,8 @@ final class SubscriptionTree {
      - Parameter depth: The depth of the exclusion (nil indicates the full sub-tree)
      */
     public func exclude(_ path: Path, depth: Int?) {
-        findOrCreateNode(for: path).exclude(depth: depth)
+        // Negative depths are treated as zero
+        findOrCreateNode(for: path).exclude(depth: depth.map { max(0, $0) })
     }
 
     /**
@@ -176,8 +178,8 @@ final class SubscriptionTree {
         inclusions = []
         exclusions = []
 
-        // Step recursing if depth is reached
-        if let depth, depth == 0 {
+        // Stop recursing if depth is reached (negative depths are treated as zero)
+        if let depth, depth <= 0 {
             return
         }
 

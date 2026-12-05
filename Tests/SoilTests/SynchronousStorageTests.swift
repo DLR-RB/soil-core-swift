@@ -47,19 +47,27 @@ struct InMemorySynchronousStorageTests {
     }
 
     @Test("Delete intervals", arguments: [
-        (nil, nil, 0),
-        (nil, 3.0, 0),
-        (2.0, nil, 0),
-        (1.0, 4.0, 0),
-        (4.0, 1.0, 0),
-        (nil, nil, 1),
-        (nil, 3.0, 1),
-        (1.0, 4.0, nil),
-    ] as [(Double?, Double?, Int?)])
-    func delete(start: Double?, end: Double?, depth: Int?) async {
+        (nil, nil, 0, nil),
+        (nil, 3.0, 0, nil),
+        (2.0, nil, 0, nil),
+        (1.0, 4.0, 0, nil),
+        (4.0, 1.0, 0, nil),
+        (nil, nil, 1, nil),
+        (nil, 3.0, 1, nil),
+        (1.0, 4.0, nil, nil),
+        // Limited deletions
+        (nil, nil, nil, 1),
+        (nil, nil, 0, 2),
+        (nil, 3.0, nil, 1),
+        (2.0, nil, nil, 1),
+        (1.0, 4.0, nil, 2),
+        (4.0, 1.0, nil, 1),
+        (nil, nil, nil, 0),
+    ] as [(Double?, Double?, Int?, Int?)])
+    func delete(start: Double?, end: Double?, depth: Int?, limit: Int?) async {
         let (model, reference) = await makeStorages()
-        model.delete(path: ["root"], from: start.map(time), to: end.map(time), depth: depth)
-        await reference.delete(path: ["root"], from: start.map(time), to: end.map(time), depth: depth).wait()
+        model.delete(path: ["root"], from: start.map(time), to: end.map(time), depth: depth, limitPerNode: limit)
+        await reference.delete(path: ["root"], from: start.map(time), to: end.map(time), depth: depth, limitPerNode: limit).wait()
         // Compare the full tree, so that deletions below the path are also checked
         let expected = await reference.tree(for: [], from: nil, to: nil, depth: nil, limitPerNode: nil)
         let result = model.tree(for: [], from: nil, to: nil, depth: nil, limitPerNode: nil)

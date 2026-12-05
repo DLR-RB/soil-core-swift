@@ -32,10 +32,11 @@ extension StorageNode: Provider {
      This is the singular function to serve all data retrieval needs.
 
      The sort order of the result is:
-     - ascending, if `end = nil`
-     - descending, if `end != nil` and `start = nil`
+     - descending (newest first), if `start = nil`
+     - ascending (oldest first), if `start != nil` and `end = nil`
      - ascending, if `start < end`
      - descending, if `start > end`
+     - no samples, if `start == end`
 
      The `limitPerNode` is applied in sort order.
 
@@ -83,11 +84,12 @@ extension StorageNode: Storage {
      - Parameter start: The start of the interval to delete (exclusive, defaults to `nil`, meaning from beginning of time)
      - Parameter end: The end of the interval to delete (inclusive, defaults to `nil`, meaning to end of time)
      - Parameter depth: The number of levels to include for deletion below the given path
+     - Parameter limitPerNode: The maximum number of samples to delete for each node, in sort order (`nil` deletes all matching samples)
      - Returns: A request that can be used to wait until completion
      */
     @discardableResult
-    public func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?) -> any Request {
-        storage.delete(path: self.path + path, from: start, to: end, depth: depth)
+    public func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> any Request {
+        storage.delete(path: self.path + path, from: start, to: end, depth: depth, limitPerNode: limitPerNode)
     }
 }
 
@@ -103,11 +105,25 @@ extension StorageNode: AnyStorageNode {
      - Parameter start: The start of the interval to delete (exclusive, defaults to `nil`, meaning from beginning of time)
      - Parameter end: The end of the interval to delete (inclusive, defaults to `nil`, meaning to end of time)
      - Parameter depth: The number of levels to include for deletion below the given path
+     - Parameter limitPerNode: The maximum number of samples to delete for each node, in sort order (`nil` deletes all matching samples)
      - Returns: A request that can be used to wait until completion
      */
     @discardableResult
+    public func delete(from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> any Request {
+        storage.delete(path: path, from: start, to: end, depth: depth, limitPerNode: limitPerNode)
+    }
+
+    /**
+     Delete all samples in an interval from the node.
+     - Parameter start: The start of the interval to delete (exclusive, `nil` meaning from beginning of time)
+     - Parameter end: The end of the interval to delete (inclusive, `nil` meaning to end of time)
+     - Parameter depth: The number of levels to include for deletion below the given path
+     - Returns: A request that can be used to wait until completion
+     - Note: This overload resolves the ambiguity between the extensions of `Storage` and `AnyStorageNode`.
+     */
+    @discardableResult
     public func delete(from start: Timestamp?, to end: Timestamp?, depth: Int?) -> any Request {
-        storage.delete(path: path, from: start, to: end, depth: depth)
+        delete(from: start, to: end, depth: depth, limitPerNode: nil)
     }
 
     /**

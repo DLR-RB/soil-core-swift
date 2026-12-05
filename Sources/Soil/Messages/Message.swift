@@ -34,8 +34,10 @@ public struct Message: Sendable {
      A generic count or limit
 
      Usage:
-     - Data message: Indicate the total number of messages for the request (if request id is set)
-     - Request message: The maximum number of samples to return
+     - Data message: The total number of messages of the response to the request with the `id`.
+       The responder may increase it in subsequent messages, if it can't determine the total in advance.
+     - Request message: The maximum number of samples to return per node (`0`: only the nodes)
+     - Deletion message: The maximum number of samples to delete per node
      */
     public let count: Int?
 
@@ -43,9 +45,13 @@ public struct Message: Sendable {
      The depth of a tree.
 
      Usage:
-     - Request message: Indicate the maximum depth (Negative values are treated as 0)
+     - Request message: The number of levels below the path to include
+     - Deletion message: The number of levels below the path to delete
      - Subscription inclusion: The depth of the inclusion at the path
      - Subscription exclusion: The depth of the exclusion at the path
+     - Subscription deletion: The depth for which to delete rules
+
+     `nil` indicates the full sub-tree, and negative values are treated as `0`.
      */
     public let depth: Int?
 
@@ -53,8 +59,9 @@ public struct Message: Sendable {
      A (start) date.
 
      Usage:
-     - Data message: Used together with `value` to indicate the timestamp (`nil` represents the current time).
-     - Request message: Used as the `start` date for the requested path.
+     - Data message: The timestamp of the message itself (e.g. when it was created), not of any sample.
+     - Request message: The start of the requested interval (exclusive).
+     - Deletion message: The start of the interval to delete (exclusive).
      */
     public let time: Timestamp?
 
@@ -62,17 +69,17 @@ public struct Message: Sendable {
      The end date used in requests.
 
      Usage:
-     - Request message: Used to indicate the end of a request interval.
+     - Request message: The end of the requested interval (inclusive).
+     - Deletion message: The end of the interval to delete (inclusive).
      */
     public let end: Timestamp?
 
     /**
-     The id of the request or subscription.
+     The id of a request.
 
      Usage:
-     - Data message: Identifies the request that this value corresponds to.
+     - Data message: The id of the request that this message responds to. Only responses contain an id.
      - Request message: An identifier to include in responses to the request.
-     - Subscription message: The unique id of the subscription.
      */
     public let id: Int?
 
@@ -83,10 +90,10 @@ public struct Message: Sendable {
      - Parameter value: The single value in a data message
      - Parameter time: The value timestamp or start date
      - Parameter samples: The samples in a data message
-     - Parameter count: The limit in requests or message count in responses
+     - Parameter count: The limit per node in requests and deletions, or the message count in responses
      - Parameter depth: The subscription depth
      - Parameter end: The end date in history requests
-     - Parameter id: The request or subscription id
+     - Parameter id: The request id
      */
     public init(
         type: MessageType,
@@ -111,21 +118,6 @@ public struct Message: Sendable {
 
 extension Message {
 
-    /**
-     Create an empty message to acknowledge a subscription/exclusion or history request.
-     - Parameter path: The path of the original request.
-     - Parameter request: The id of the original request.
-     - Parameter timestamp: An optional timestamp to signal the processing time of the request.
-     - Note: The message type will be set to `data`
-     */
-    public static func acknowledge(_ request: Int, to path: Path, timestamp: Timestamp? = nil) -> Self {
-        .init(
-            type: .data,
-            path: path,
-            time: timestamp,
-            id: request)
-    }
-
     // MARK: Data
 
     /**
@@ -133,8 +125,8 @@ extension Message {
      - Parameter path: The path of the value to transmit.
      - Parameter value: The value associated with the path.
      - Parameter timestamp: The timestamp associated with the value. `nil` indicates current time.
-     - Parameter request: The optional request id, if this is a response, or if an acknowledgement is expected.
-     - Parameter totalMessages: The total number of messages in response to the request
+     - Parameter request: The optional id of the request that prompted the message, if it is a response.
+     - Parameter totalMessages: The total number of messages of the response
      - Note: The message type will be set to `data`
      */
     public static func value(_ value: Value, for path: Path, at timestamp: Timestamp? = nil, inResponseTo request: Int? = nil, withCount totalMessages: Int? = nil) -> Self {
@@ -151,8 +143,8 @@ extension Message {
      - Parameter path: The path of the value to transmit.
      - Parameter value: The value associated with the path.
      - Parameter timestamp: The timestamp associated with the value. `nil` indicates current time.
-     - Parameter request: The optional request id, if this is a response, or if an acknowledgement is expected.
-     - Parameter totalMessages: The total number of messages in response to the request
+     - Parameter request: The optional id of the request that prompted the message, if it is a response.
+     - Parameter totalMessages: The total number of messages of the response
      - Throws: An error, if the value can't be converted to a SOIL value
      - Note: The message type will be set to `data`
      */
@@ -166,8 +158,8 @@ extension Message {
      Create a message with several samples.
      - Parameter path: The path of the value to transmit.
      - Parameter samples: The samples associated with the path.
-     - Parameter request: The optional id of the request that prompted the message.
-     - Parameter totalMessages: The total number of messages in response to the request
+     - Parameter request: The optional id of the request that prompted the message, if it is a response.
+     - Parameter totalMessages: The total number of messages of the response
      - Note: The message type will be set to `data`
      */
     public static func samples(_ samples: [Sample], for path: Path, inResponseTo request: Int? = nil, totalMessages: Int? = nil) -> Self {
@@ -183,8 +175,8 @@ extension Message {
      Create a message with a tree.
      - Parameter path: The path of the value to transmit.
      - Parameter tree: The tree associated with the path.
-     - Parameter request: The optional id of the request that prompted the message.
-     - Parameter totalMessages: The total number of messages in response to the request
+     - Parameter request: The optional id of the request that prompted the message, if it is a response.
+     - Parameter totalMessages: The total number of messages of the response
      - Note: The message type will be set to `data`
      */
     public static func tree(_ tree: any SampleTree, for path: Path, inResponseTo request: Int? = nil, totalMessages: Int? = nil) -> Self {
@@ -201,8 +193,8 @@ extension Message {
      - Parameter value: The value to convert to the tree associated with the path.
      - Parameter path: The path of the root node of the tree.
      - Parameter timestamp: The timestamp set for all samples of the tree that don't have one. `nil` indicates current time.
-     - Parameter request: The optional id of the request that prompted the message.
-     - Parameter totalMessages: The total number of messages in response to the request
+     - Parameter request: The optional id of the request that prompted the message, if it is a response.
+     - Parameter totalMessages: The total number of messages of the response
      - Throws: An error, if the value can't be converted to a SOIL tree
      - Note: The message type will be set to `data`
      */
@@ -218,7 +210,7 @@ extension Message {
      - Parameter path: The path for which history is requested.
      - Parameter start: The start date of the requested interval (exclusive). `nil` indicates beginning of time.
      - Parameter end: The end date of the requested interval (inclusive). `nil` indicates end of time.
-     - Parameter limit: The maximum number of samples to send, counting from `start`
+     - Parameter limit: The maximum number of samples to send for each node, in the sort order of requests
      - Parameter depth: The number of levels below the path to include.
      - Parameter id: The optional request id to include in responses.
      - Note: The message type will be set to `request`
@@ -240,17 +232,17 @@ extension Message {
      - Parameter start: The start date of the interval to delete (exclusive). `nil` indicates beginning of time.
      - Parameter end: The end date of the interval to delete (inclusive). `nil` indicates end of time.
      - Parameter depth: The number of levels below the path to delete.
-     - Parameter id: The optional request id to request a response.
+     - Parameter limit: The maximum number of samples to delete for each node, in the sort order of requests. `nil` deletes all matching samples.
      - Note: The message type will be set to `deletionRequest`
      */
-    public static func delete(_ path: Path, from start: Timestamp? = nil, to end: Timestamp? = nil, depth: Int? = nil, id: Int? = nil) -> Self {
+    public static func delete(_ path: Path, from start: Timestamp? = nil, to end: Timestamp? = nil, depth: Int? = nil, limit: Int? = nil) -> Self {
         .init(
             type: .deletionRequest,
             path: path,
             time: start,
+            count: limit,
             depth: depth,
-            end: end,
-            id: id)
+            end: end)
     }
 
     // MARK: Subscription operations

@@ -189,12 +189,13 @@ struct JsonWireFormatTests {
         for encoding in Self.encodings {
             #expect(try encoding.decode(encoding.encode(message)) == message)
         }
-        // Missing timestamps are not replaced with the current time
+        // Missing timestamps are not replaced with the current time.
+        // The `value` is the first sample of the node, so that the samples are in message order.
         let decoded = try decode(#"{"samples": [{"value": 1}, {"value": 2, "time": 3}], "value": 4}"#)
         #expect(decoded == Message(type: .data, path: [], data: ImmutableSampleTree(samples: [
             Sample(value: .double(2), timeIntervalSince1970: 3),
-            Sample(value: .double(1)),
             Sample(value: .double(4)),
+            Sample(value: .double(1)),
         ])))
     }
 
@@ -209,7 +210,7 @@ struct JsonWireFormatTests {
     func dataMessageTime() throws {
         let other = Self.time.addingTimeInterval(1)
         let messages = [
-            Message.acknowledge(1, to: ["a"], timestamp: Self.time),
+            Message(type: .data, path: ["a"], time: Self.time, id: 1),
             Message(type: .data, path: ["a"], time: Self.time, data: ImmutableSampleTree(value: .integer(1), timestamp: other)),
             Message(type: .data, path: ["a"], time: Self.time, data: ImmutableSampleTree(value: .integer(1))),
             Message(type: .data, path: ["a"], time: Self.time, data: ImmutableSampleTree(samples: [

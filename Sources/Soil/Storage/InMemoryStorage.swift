@@ -39,9 +39,11 @@ public actor InMemoryStorage {
      - Parameter start: The start of the interval to delete (exclusive, defaults to `nil`, meaning from beginning of time)
      - Parameter end: The end of the interval to delete (inclusive, defaults to `nil`, meaning to end of time)
      - Parameter depth: The number of levels to include for deletion below the given path
+     - Parameter limit: The maximum number of samples to delete for each node, in sort order (`nil` deletes all matching samples)
      */
-    private func deleteInternal(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?) {
-        root.existingNode(for: path)?.delete(from: start, to: end, depth: depth)
+    private func deleteInternal(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limit: Int?) {
+        // Negative limits are treated as zero
+        root.existingNode(for: path)?.delete(from: start, to: end, depth: depth, limit: limit.map { max(0, $0) })
     }
 }
 
@@ -97,32 +99,37 @@ private extension MutableSampleTree {
      Insert a single sample into the history at this node.
 
      The sample is inserted at the correct index to keep the array sorted.
+     A node holds at most one sample per timestamp, so an existing sample with the same timestamp is replaced.
      - Parameter sample: The sample to insert
      */
     private func insertSampleIntoHistory(_ sample: Sample) {
         // We assume that most new values will be recent, so check the last value first
-        if let last = samples.last, last <= sample {
+        if let last = samples.last, last < sample {
             samples.append(sample)
+            return
+        }
+        // Do a binary search in the sorted array and insert in the right place
+        let index = samples.partitioningIndex { $0 >= sample }
+        if index < samples.endIndex, samples[index].timestamp == sample.timestamp {
+            samples[index] = sample
         } else {
-            // Do a binary search in the sorted array and insert in the right place
-            samples.insertIntoSorted(sample)
+            samples.insert(sample, at: index)
         }
     }
 
     /**
      Construct a tree in a provided interval with a maximum depth.
-     - Parameter start: The start of the requested interval (exclusive, defaults to `nil`, meaning from end of time)
-     - Parameter end: The end of the requested interval (inclusive, defaults to `nil`, meaning to beginning of time)
+     - Parameter start: The start of the requested interval (exclusive, defaults to `nil`, meaning from beginning of time)
+     - Parameter end: The end of the requested interval (inclusive, defaults to `nil`, meaning to end of time)
      - Parameter depth: The number of levels in the sub-tree to include
      - Parameter limitPerNode: The maximum number of values to return (defaults to `nil`, e.g. no limit)
-     - Returns: The values in the range, sorted from `start` to `end`, or by oldest first, if either is `nil`.
-       If a limit is set, then the `limit` values counted from `start` (or oldest) are returned.
+     - Returns: The tree with the samples of each node, sorted and limited as described in ``Provider``.
      */
     func tree(from start: Timestamp? = nil, to end: Timestamp? = nil, depth: Int? = nil, limitPerNode: Int? = nil) -> SampleTree {
         let samples = samples(from: start, to: end, limit: limitPerNode)
 
-        // Only return the value, if depth is reached
-        if let depth, depth == 0 {
+        // Only return the value, if depth is reached (negative depths are treated as zero)
+        if let depth, depth <= 0 {
             return ImmutableSampleTree(samples: samples)
         }
 
@@ -136,30 +143,19 @@ private extension MutableSampleTree {
     /**
      Provides the values in a given date range for a path, regardless of the value type.
 
-     The sort order of the result is:
-     - ascending, if `end = nil`
-     - descending, if `end != nil` and `start = nil`
-     - ascending, if `start < end`
-     - descending, if `start > end`
+     The sort order and the `limit` are applied as described in ``Provider``.
 
-     The `limit` is applied in sort order.
-
-     - Parameter path: The requested path.
      - Parameter start: The start of the requested interval (exclusive, defaults to `nil`, meaning from beginning of time)
      - Parameter end: The end of the requested interval (inclusive, defaults to `nil`, meaning to end of time)
      - Parameter limit: The maximum number of values to return (defaults to `nil`, e.g. no limit)
-     - Returns: The values in the range, sorted from `start` to `end`, or by oldest first, if either is `nil`. If a limit is set, then the `limit` values counted from `start` (or oldest) are returned.
+     - Returns: The values in the range in sort order, limited to the first `limit` samples.
      */
     func samples(from start: Timestamp?, to end: Timestamp?, limit: Int?) -> [Sample] {
         guard let start else {
             // No start provided, so use beginning of time
             guard let end else {
-                guard let limit else {
-                    // No start, end, or limit, so return the full history
-                    return samples
-                }
-                // Limit the full history, return in ascending order (already sorted correctly)
-                return Array(samples.prefix(limit))
+                // No start or end, so return the full history in descending order (newest first)
+                return selectDescending(samples.indices, limit: limit)
             }
             // No start, but end provided: descending order, end inclusive
             let endIndex = firstIndex(after: end)
@@ -236,10 +232,18 @@ private extension MutableSampleTree {
      - Parameter start: The start of the interval to delete (exclusive, defaults to `nil`, meaning from beginning of time)
      - Parameter end: The end of the interval to delete (inclusive, defaults to `nil`, meaning to end of time)
      - Parameter depth: The number of levels to include for deletion below this node
+     - Parameter limit: The maximum number of samples to delete for each node, in sort order (`nil` deletes all matching samples)
      */
-    func delete(from start: Timestamp?, to end: Timestamp?, depth: Int?) {
+    func delete(from start: Timestamp?, to end: Timestamp?, depth: Int?, limit: Int?) {
         // Delete samples at this node
-        deleteSamples(from: start, to: end)
+        if let limit {
+            // Delete the samples that a request with the same parameters would return.
+            // Timestamps are unique within a node, so the selected samples are identified by their timestamps.
+            let selected = Set(samples(from: start, to: end, limit: limit).map(\.timestamp))
+            samples.removeAll { selected.contains($0.timestamp) }
+        } else {
+            deleteSamples(from: start, to: end)
+        }
 
         // Stop if the maximum depth is reached
         if let depth, depth <= 0 {
@@ -249,7 +253,7 @@ private extension MutableSampleTree {
         // Recurse to delete child samples
         let newDepth = depth?.subtracting(1)
         for child in children.values {
-            child.delete(from: start, to: end, depth: newDepth)
+            child.delete(from: start, to: end, depth: newDepth, limit: limit)
         }
         // Remove empty sub-trees, so that deleted instances disappear from the tree
         children = children.filter { !$0.value.isEmpty }
@@ -265,9 +269,10 @@ private extension MutableSampleTree {
 
      The deletion works as follows:
      - If neither `start` nor `end` is provided, then all samples are deleted.
-     - If only `end` is provided, then all samples with timestamps before `end` are removed (`end` is exclusive)
-     - If only `start` is provided, then all values with timestamps after an including `start` are deleted (`start` is inclusive)
-     - If both `start` and `end` are provided, then all values between `start` and `end` are deleted (`start` is inclusive, `end` is exclusive)
+     - If only `end` is provided, then all samples with timestamps up to `end` are removed (`end` is inclusive)
+     - If only `start` is provided, then all values with timestamps after `start` are deleted (`start` is exclusive)
+     - If both `start` and `end` are provided, then all values between `start` and `end` are deleted (`start` is exclusive, `end` is inclusive).
+       If `start > end`, then the samples with `end <= t < start` are deleted, and if `start == end`, then no samples are deleted.
      - Parameter start: The start of the interval to delete (exclusive, defaults to `nil`, meaning from beginning of time)
      - Parameter end: The end of the interval to delete (inclusive, defaults to `nil`, meaning to end of time)
      */
@@ -334,12 +339,11 @@ extension InMemoryStorage: Storage {
 
      For each node, this function returns the samples in the specified date range.
      - Parameter path: The requested path
-     - Parameter start: The start of the requested interval (exclusive, defaults to `nil`, meaning from end of time)
-     - Parameter end: The end of the requested interval (inclusive, defaults to `nil`, meaning to beginning of time)
+     - Parameter start: The start of the requested interval (exclusive, defaults to `nil`, meaning from beginning of time)
+     - Parameter end: The end of the requested interval (inclusive, defaults to `nil`, meaning to end of time)
      - Parameter depth: The number of levels in the sub-tree to include
      - Parameter limitPerNode: The maximum number of values to return for each node in the tree (defaults to `nil`, e.g. no limit)
-     - Returns: The values in the range, sorted from `start` to `end`, or by oldest first, if either is `nil`.
-       If a limit is set, then the `limit` values counted in sort order are returned.
+     - Returns: The tree with the samples of each node, sorted and limited as described in ``Provider``.
      */
     public func tree(
         for path: Path,
@@ -360,12 +364,13 @@ extension InMemoryStorage: Storage {
      - Parameter start: The start of the interval to delete (exclusive, defaults to `nil`, meaning from beginning of time)
      - Parameter end: The end of the interval to delete (inclusive, defaults to `nil`, meaning to end of time)
      - Parameter depth: The number of levels to include for deletion below the given path
+     - Parameter limitPerNode: The maximum number of samples to delete for each node, in sort order (`nil` deletes all matching samples)
      - Returns: A request that can be used to wait until completion
      */
     @discardableResult
-    public nonisolated func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?) -> any Request {
+    public nonisolated func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> any Request {
         AsyncRequest {
-            await self.deleteInternal(path: path, from: start, to: end, depth: depth)
+            await self.deleteInternal(path: path, from: start, to: end, depth: depth, limit: limitPerNode)
         }
     }
 }

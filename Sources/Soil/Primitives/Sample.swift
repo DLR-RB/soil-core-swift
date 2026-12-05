@@ -1,12 +1,18 @@
 import Foundation
 
-/// A value with a timestamp
+/**
+ A value with a timestamp
+
+ A sample without a timestamp represents the current value, i.e. the timestamp is the current time.
+ When samples are sorted, a missing timestamp is treated as "end of time",
+ since it's assumed that all other samples are in the past.
+ */
 public struct Sample: Sendable {
 
     /// The value associated with the timestamp
     public let value: Value
 
-    /// The timestamp of the value
+    /// The timestamp of the value, `nil` represents the current time
     public let timestamp: Timestamp?
 
     /**
@@ -84,6 +90,7 @@ extension Sample: Equatable {
 
 extension Sample: Comparable {
 
+    /// Sort samples by their timestamp, where a missing timestamp is treated as "end of time"
     public static func < (lhs: Sample, rhs: Sample) -> Bool {
         guard let lhsTime = lhs.timestamp else {
             // `nil` represents end of time, so lhs can't be smaller than rhs

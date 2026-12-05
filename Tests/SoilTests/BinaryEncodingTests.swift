@@ -25,8 +25,8 @@ struct BinaryMessageEncodingTests {
         // Data message with id, count, path and a timestamped sample
         try check(.value(.string("x"), for: ["a"], at: Self.time, inResponseTo: 3, withCount: 2),
                   [0x18, 0x03, 0x02, 0x01, 0x01, 0x61, 0x01, 0x83] + Self.timeBytes + [0x01, 0x78])
-        // Acknowledgement with a message timestamp, but no samples
-        try check(.acknowledge(5, to: ["a"], timestamp: Self.time),
+        // Data message with an id and a message timestamp, but no samples
+        try check(Message(type: .data, path: ["a"], time: Self.time, id: 5),
                   [0x12, 0x05] + Self.timeBytes + [0x01, 0x01, 0x61, 0x00])
         // Tree with children, sorted by name
         try check(.tree(ImmutableSampleTree(children: [
