@@ -85,10 +85,12 @@ final class RemoteDataRequests {
      */
     @discardableResult
     func cancel(request id: Int) -> Bool {
-        guard let request = activeRequests[id] else {
+        guard let request = activeRequests.removeValue(forKey: id) else {
             // No active request, so we ignore the timeout
             return false
         }
+        // The request is removed before finishing,
+        // so that late responses can't finish it a second time
         request.finish()
         return true
     }

@@ -72,13 +72,29 @@ import Soil
 
 let storage = InMemoryStorage()
 
-// Receive a value without being asked for it
-await storage.accept(.integer(123), for: ["my", "value"], at: .current())
+// Receive a value without being asked for it, and wait until it is stored
+await storage.accept(.integer(123), for: ["my", "value"], at: .current()).wait()
 
 // Read the current value of a path
 let current = await storage.currentValue(for: ["my", "value"])
 // current == .integer(123)
 ```
+
+### Execution order
+
+Operations like `accept`, `delete`, `include` or `setReceiver` return a `Request`, and are executed in the background.
+**The execution order of these requests is not guaranteed.**
+If an operation depends on a previous one (e.g. reading a value after storing it), then wait for the previous request to complete:
+
+```swift
+await storage.accept(.integer(1), for: ["a"]).wait()
+await storage.delete(path: ["a"], from: nil, to: nil, depth: nil).wait()
+```
+
+The same applies to messages received over a connection, which are processed concurrently.
+SOIL makes no assumptions about the order of messages, and doesn't use acknowledgements.
+If a component needs to know that an operation was performed, then this can be handled on the data layer,
+e.g. by publishing a status value at a specific path.
 
 ### Working with Swift types
 
@@ -98,12 +114,12 @@ struct Position: Codable, ValueConvertible {
 }
 
 // Converting a value throws if it can't be represented (e.g. `UInt64.max`)
-try storage.accept(Position(x: 1, y: 2), for: ["robot", "position"])
+try await storage.accept(Position(x: 1, y: 2), for: ["robot", "position"]).wait()
 let position = await storage.currentValue(for: ["robot", "position"], as: Position.self)
 
 // Typed nodes only accept and return values of a single type
 let mode = storage.valueNode(at: ["robot", "mode"], as: Mode.self)
-try mode.set(.active)
+try await mode.set(.active).wait()
 let current = await mode.value() // Mode?
 ```
 
@@ -123,15 +139,15 @@ struct Robot: Codable, SampleTreeConvertible {
     var position: Position // Stored at ["robot", "position", "x"] and ["robot", "position", "y"]
 }
 
-try storage.accept(tree: Robot(name: "R2", position: .init(x: 1, y: 2)), for: ["robot"])
+try await storage.accept(tree: Robot(name: "R2", position: .init(x: 1, y: 2)), for: ["robot"]).wait()
 let robot = await storage.currentTree(for: ["robot"], as: Robot.self)
 
 // Updates to individual nodes are reflected in the converted value
-storage.accept(5.0, for: ["robot", "position", "y"])
+await storage.accept(5.0, for: ["robot", "position", "y"]).wait()
 
 // Tree nodes only accept and return trees of a single type
 let node = storage.treeNode(at: ["robot"], as: Robot.self)
-try node.set(Robot(name: "C3PO", position: .init(x: 0, y: 0)))
+try await node.set(Robot(name: "C3PO", position: .init(x: 0, y: 0))).wait()
 let current = await node.value() // Robot?
 ```
 

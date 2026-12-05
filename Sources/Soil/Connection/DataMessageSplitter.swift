@@ -1,30 +1,34 @@
 
 /**
- A sequence of messages to transmit that belong to a batch.
+ The messages of a response to transmit, collected until all messages of the response are available.
  */
 private final class MessageSequence {
 
-    /// The id of the original message
-    let request: Int?
+    /// The id of the request to which the messages respond
+    let request: Int
 
-    /// The list of messages to send in this batch
+    /// The list of messages to send for this response
     var messages: [(path: Path, value: Value, time: Timestamp?)] = []
+
+    /// The path of the first received message, used if the response contains no samples
+    private(set) var path: Path?
 
     // The number of messages received for transmission
     var received = 0
 
-    // The total number of messages expected for this batch
+    // The total number of messages expected for this response
     var total = 0
 
     /**
-     Create a batch until all messages to transmit are received.
+     Create a sequence to collect the messages of a response.
+     - Parameter request: The id of the request to which the messages respond
      */
-    init(request: Int?) {
+    init(request: Int) {
         self.request = request
     }
 
     /**
-     Update the expected message count from a batch message.
+     Update the expected message count from a response message.
      */
     private func update(count: Int?) {
         if let count, count > total {
@@ -42,9 +46,12 @@ private final class MessageSequence {
     }
 
     /**
-     Add the contents of a batch message
+     Add the contents of a response message
      */
     func add(message: Message) {
+        if path == nil {
+            path = message.path
+        }
         update(count: message.count)
         add(tree: message.data, path: message.path)
         didReceiveMessage()
@@ -69,24 +76,9 @@ private final class MessageSequence {
         }
     }
 
-    /// Indicate if all messages of a batch have are available for transmission
+    /// Indicate if all messages of the response are available for transmission
     var isComplete: Bool {
         received == total
-    }
-
-    /**
-     Compute the total count and the batch id to use for the outgoing messages.
-     */
-    func countAndId() -> (count: Int?, id: Int?) {
-        if let request {
-            return (messages.count, request)
-        }
-        // No request means we only need an id if there is more than one message
-        guard messages.count > 1 else {
-            return (nil, nil)
-        }
-        let id = Int(UInt16.random(in: .min...UInt16.max))
-        return (messages.count, id)
     }
 }
 
@@ -94,11 +86,15 @@ private final class MessageSequence {
  A converter that wraps a connection that sends complex messages and converts them to simple value messages.
 
  Messages over arbitrary connections may contain multiple samples or additional child data.
- The splitter splits these complex messages into multiple smaller messages only containing a single value,
+ The splitter splits responses to requests into multiple smaller messages only containing a single value,
  to support message encodings that can't handle these fields.
 
- For trees already split into multiple messages, it waits until all are received,
- and then sets the total count with the same request id for all simple messages.
+ Only responses (data messages with an `id`) are split, since SOIL allows responders to split a response
+ into an arbitrary number of messages, which the requester collects into a single tree.
+ Other data messages are processed independently by the receiver, so they are forwarded unchanged.
+
+ For responses already split into multiple messages, it waits until all are received,
+ and then sets the new total count with the same request id for all simple messages.
  */
 public actor DataMessageSplitter {
 
@@ -111,7 +107,7 @@ public actor DataMessageSplitter {
     /// The logger for internal errors
     private var log: Logger?
 
-    /// The cached outgoing message batches,
+    /// The cached outgoing responses, indexed by the request id,
     /// so that the total number of messages can be calculated
     private var outgoingMessages: [Int : MessageSequence] = [:]
 
@@ -119,7 +115,7 @@ public actor DataMessageSplitter {
     private var shouldWarnAboutMissingReceiver = true
 
     /**
-     Wrap a connection to only transmit simple data messages in batches.
+     Wrap a connection to transmit responses as simple value messages.
      - Parameter connection: The connection for which to split outgoing messages
      */
     public init(wrapping connection: MessageConnection) async {
@@ -144,14 +140,20 @@ public actor DataMessageSplitter {
     }
 
     /**
-     Transmit a message split into several simple messages if needed.
+     Transmit a response split into several simple messages.
+
+     Data messages without an `id` are not responses, and are forwarded unchanged.
      */
     private func send(data message: Message) async {
+        guard let id = message.id else {
+            await connection.send(message: message).wait()
+            return
+        }
         // Create a sequence to store the message,
-        // until all other messages of the same request are present.
+        // until all other messages of the same response are present.
         // Waiting is needed to calculate the new total number of messages,
         // which will be different from the `count` previously in the messages
-        let sequence = createOrGet(request: message.id)
+        let sequence = createOrGet(request: id)
         sequence.add(message: message)
 
         guard sequence.isComplete else {
@@ -164,10 +166,17 @@ public actor DataMessageSplitter {
     }
 
     /**
-     Send a complete message batch after all parts of the original batch have been received.
+     Send a complete response after all messages of the original response have been received.
      */
     private func send(sequence: MessageSequence) async {
-        let (count, id) = sequence.countAndId()
+        let id = sequence.request
+        guard !sequence.messages.isEmpty else {
+            // A response without data still consists of a single message without data
+            let out = Message.samples([], for: sequence.path ?? [], inResponseTo: id, totalMessages: 1)
+            await connection.send(message: out).wait()
+            return
+        }
+        let count = sequence.messages.count
         for message in sequence.messages {
             let out = Message.value(message.value, for: message.path, at: message.time, inResponseTo: id, withCount: count)
             await connection.send(message: out).wait()
@@ -175,16 +184,10 @@ public actor DataMessageSplitter {
     }
 
     /**
-     Create a message sequence for transmission.
-
-     If no request id is provided, then the sequence is not stored.
+     Get or create the message sequence of a response.
+     - Parameter request: The id of the request to which the response belongs
      */
-    private func createOrGet(request: Int?) -> MessageSequence {
-        guard let request else {
-            // No request id provided, so the sequence will be handled
-            // completely without storing it
-            return MessageSequence(request: nil)
-        }
+    private func createOrGet(request: Int) -> MessageSequence {
         if let existing = outgoingMessages[request] {
             return existing
         }
@@ -194,17 +197,14 @@ public actor DataMessageSplitter {
     }
 
     /**
-     Remove a tracked batch from the cache after completion.
+     Remove a tracked response from the cache after completion.
      */
     private func remove(sequence: MessageSequence) {
-        guard let request = sequence.request else {
-            return
-        }
-        outgoingMessages[request] = nil
+        outgoingMessages[sequence.request] = nil
     }
 
     /**
-     Remove all incomplete message batches due to connection closure.
+     Remove all incomplete responses due to connection closure.
      */
     private func removeAll() {
         outgoingMessages.removeAll()
@@ -219,8 +219,8 @@ extension DataMessageSplitter: MessageConnection {
      Send a message to the wrapped connection.
      - Parameter message: The message to send
      - Returns: A request to await for completion of the request, which may not include transmission.
-     - Note: The message may not be immediately forwarded, if it is part of a batch.
-             If the message consists of a complex tree, then it is separated into multiple value messages.
+     - Note: The message may not be immediately forwarded, if it is part of a response with several messages.
+             If a response consists of a complex tree, then it is separated into multiple value messages.
      */
     public nonisolated func send(message: Message) -> any Request {
         AsyncRequest {

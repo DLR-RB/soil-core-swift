@@ -7,7 +7,7 @@ private final class TestStorage: Storage {
 
     private nonisolated(unsafe) var logLevels: [Path : Sample] = [:]
 
-    func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?) -> any Request {
+    func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> any Request {
         // Not used
         CompletedRequest()
     }

@@ -73,22 +73,30 @@ struct FileStorageTests {
     }
 
     @Test("Delete intervals", arguments: Self.formats, [
-        (nil, nil, 0),
-        (nil, 3.0, 0),
-        (2.0, nil, 0),
-        (1.0, 4.0, 0),
-        (4.0, 1.0, 0),
-        (nil, nil, 1),
-        (nil, 3.0, 1),
-        (1.0, 4.0, nil),
-    ] as [(Double?, Double?, Int?)])
-    func delete(format: any SampleFileFormat, interval: (start: Double?, end: Double?, depth: Int?)) {
-        let (start, end, depth) = interval
+        (nil, nil, 0, nil),
+        (nil, 3.0, 0, nil),
+        (2.0, nil, 0, nil),
+        (1.0, 4.0, 0, nil),
+        (4.0, 1.0, 0, nil),
+        (nil, nil, 1, nil),
+        (nil, 3.0, 1, nil),
+        (1.0, 4.0, nil, nil),
+        // Limited deletions
+        (nil, nil, nil, 1),
+        (nil, nil, 0, 2),
+        (nil, 3.0, nil, 1),
+        (2.0, nil, nil, 1),
+        (1.0, 4.0, nil, 2),
+        (4.0, 1.0, nil, 1),
+        (nil, nil, nil, 0),
+    ] as [(Double?, Double?, Int?, Int?)])
+    func delete(format: any SampleFileFormat, interval: (start: Double?, end: Double?, depth: Int?, limit: Int?)) {
+        let (start, end, depth, limit) = interval
         let directory = makeDirectory()
         defer { removeDirectory(directory) }
         let (storage, reference) = makeStorages(in: directory, format: format)
-        storage.delete(path: ["root"], from: start.map(time), to: end.map(time), depth: depth)
-        reference.delete(path: ["root"], from: start.map(time), to: end.map(time), depth: depth)
+        storage.delete(path: ["root"], from: start.map(time), to: end.map(time), depth: depth, limitPerNode: limit)
+        reference.delete(path: ["root"], from: start.map(time), to: end.map(time), depth: depth, limitPerNode: limit)
         let expected = reference.tree(for: ["root"], from: nil, to: nil, depth: nil, limitPerNode: nil)
         let result = storage.tree(for: ["root"], from: nil, to: nil, depth: nil, limitPerNode: nil)
         #expect(result.isEqual(to: expected, timeTolerance: tolerance), "\(result)\n!=\n\(expected)")
@@ -124,9 +132,9 @@ struct FileStorageTests {
         storage.accept(.integer(1), for: ["a"], at: time(1))
         storage.accept(.integer(4), for: ["a"], at: time(4))
         storage.accept(.integer(2), for: ["a"], at: time(2))
-        // Samples with equal timestamps are kept in insertion order
+        // A sample with an existing timestamp replaces the existing sample
         storage.accept(.integer(5), for: ["a"], at: time(4))
-        let expected: [Value] = [.integer(1), .integer(2), .integer(3), .integer(4), .integer(5)]
+        let expected: [Value] = [.integer(1), .integer(2), .integer(3), .integer(5)]
         #expect(storage.samples(for: ["a"]).map(\.value) == expected)
         #expect(FileStorage(directory: directory, format: format).samples(for: ["a"]).map(\.value) == expected)
     }
@@ -149,7 +157,8 @@ struct FileStorageTests {
         let reopened = FileStorage(directory: directory, format: format)
         reopened.accept(.integer(4), at: time(3))
         #expect(try Data(contentsOf: fileURL).prefix(appended.count) == appended)
-        #expect(reopened.samples(for: []).map(\.value) == [.integer(1), .integer(2), .integer(3), .integer(4)])
+        // The sample with the duplicate timestamp replaces the existing one
+        #expect(reopened.samples(for: []).map(\.value) == [.integer(1), .integer(3), .integer(4)])
         // Appending modifies the file in place, while rewriting replaces it atomically
         #expect(try self.fileNumber(of: fileURL) == fileNumber)
         reopened.accept(.integer(0), at: time(0))
@@ -213,7 +222,8 @@ struct FileStorageTests {
         storage.accept(.string("x"), for: ["a"], at: time(2))
         let text = try String(contentsOf: directory.appendingPathComponent("a").appendingPathComponent("values.jsonl"), encoding: .utf8)
         #expect(text == "[\"integer\",1]\n[\"string\",\"x\"]\n")
-        #expect(storage.samples(for: ["a"]).map(\.value) == [.integer(1), .string("x")])
+        // The format stores no timestamps, so the second sample replaces the first one (same timestamp)
+        #expect(storage.samples(for: ["a"]).map(\.value) == [.string("x")])
         // The file name of the format is reserved
         let plain = FileStorage(directory: directory, format: ValuesOnlyFormat(), naming: .plain)
         plain.accept(.integer(1), for: ["values.jsonl"], at: time(1))

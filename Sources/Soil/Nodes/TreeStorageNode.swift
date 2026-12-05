@@ -64,11 +64,12 @@ extension TreeStorageNode: AnyStorageNode {
      - Parameter start: The start of the interval to delete (exclusive, defaults to `nil`, meaning from beginning of time)
      - Parameter end: The end of the interval to delete (inclusive, defaults to `nil`, meaning to end of time)
      - Parameter depth: The number of levels to include for deletion below the given path
+     - Parameter limitPerNode: The maximum number of samples to delete for each node, in sort order (`nil` deletes all matching samples)
      - Returns: A request that can be used to wait until completion
      */
     @discardableResult
-    public func delete(from start: Timestamp?, to end: Timestamp?, depth: Int?) -> any Request {
-        node.delete(from: start, to: end, depth: depth)
+    public func delete(from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> any Request {
+        node.delete(from: start, to: end, depth: depth, limitPerNode: limitPerNode)
     }
 
     /**

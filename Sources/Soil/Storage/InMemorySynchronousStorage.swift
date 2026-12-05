@@ -42,9 +42,10 @@ public final class InMemorySynchronousStorage: SynchronousStorage, @unchecked Se
     // MARK: Storage
 
     @discardableResult
-    public func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?) -> any Request {
+    public func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> any Request {
         lock.withLock {
-            root.existingNode(for: path)?.delete(from: start, to: end, depth: depth)
+            // Negative limits are treated as zero
+            root.existingNode(for: path)?.delete(from: start, to: end, depth: depth, limit: limitPerNode.map { max(0, $0) })
         }
         return CompletedRequest()
     }
@@ -94,12 +95,18 @@ private final class Node {
         }
     }
 
+    /// Insert a sample, replacing an existing sample with the same timestamp
     private func insert(_ sample: Sample) {
         // Most new samples are recent, so check the end first
-        if let last = samples.last, last.time > sample.time {
-            samples.insert(sample, at: firstIndex { $0.time > sample.time })
-        } else {
+        if let last = samples.last, last.time < sample.time {
             samples.append(sample)
+            return
+        }
+        let index = firstIndex { $0.time >= sample.time }
+        if index < samples.endIndex, samples[index].time == sample.time {
+            samples[index] = sample
+        } else {
+            samples.insert(sample, at: index)
         }
     }
 
@@ -119,8 +126,8 @@ private final class Node {
     private func samples(from start: Timestamp?, to end: Timestamp?, limit: Int?) -> [Sample] {
         guard let start else {
             guard let end else {
-                // Full history, ascending
-                return limit.map { Array(samples.prefix($0)) } ?? samples
+                // Full history, descending
+                return descending(samples.indices, limit: limit)
             }
             // Up to `end` (inclusive), descending
             return descending(0..<firstIndex { $0.time > end }, limit: limit)
@@ -150,14 +157,20 @@ private final class Node {
         return samples[lower..<range.upperBound].reversed()
     }
 
-    func delete(from start: Timestamp?, to end: Timestamp?, depth: Int?) {
-        deleteSamples(from: start, to: end)
+    func delete(from start: Timestamp?, to end: Timestamp?, depth: Int?, limit: Int?) {
+        if let limit {
+            // Delete the samples that a request with the same parameters would return (timestamps are unique)
+            let selected = Set(samples(from: start, to: end, limit: limit).map(\.timestamp))
+            samples.removeAll { selected.contains($0.timestamp) }
+        } else {
+            deleteSamples(from: start, to: end)
+        }
         if let depth, depth <= 0 {
             return
         }
         let childDepth = depth.map { $0 - 1 }
         for child in children.values {
-            child.delete(from: start, to: end, depth: childDepth)
+            child.delete(from: start, to: end, depth: childDepth, limit: limit)
         }
         // Remove empty sub-trees, so that deleted instances disappear from the tree
         children = children.filter { !$0.value.isEmpty }

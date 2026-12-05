@@ -466,9 +466,10 @@ struct InMemoryStorageTests {
         }
 
         do {
+            // Without start and end, the newest samples are returned first
             let samples = await storage.samples(for: ["a"])
             #expect(samples.count == values.count)
-            #expect(samples == values)
+            #expect(samples == values.reversed())
         }
 
         // Test shuffled insert
@@ -481,7 +482,7 @@ struct InMemoryStorageTests {
         do {
             let samples = await storage.samples(for: ["b"])
             #expect(samples.count == values.count)
-            #expect(samples == values)
+            #expect(samples == values.reversed())
         }
     }
 
@@ -503,9 +504,10 @@ struct InMemoryStorageTests {
     func getFullHistoryWithLimit() async {
         let (storage, start, path) = await databaseWithShuffledValues()
 
+        // Without start and end, the limit selects the newest samples
         let samples = await storage.samples(for: path, from: nil, to: nil, limit: 10)
         #expect(samples.count == 10)
-        let expected = (0..<10).map { Sample(value: .integer($0), timestamp: start.addingTimeInterval(Double($0))) }
+        let expected = (90..<100).reversed().map { Sample(value: .integer($0), timestamp: start.addingTimeInterval(Double($0))) }
         #expect(samples == expected)
     }
 

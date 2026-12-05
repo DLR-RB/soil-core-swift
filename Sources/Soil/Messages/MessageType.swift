@@ -21,7 +21,4 @@ public enum MessageType: String, Sendable, CaseIterable {
 
     /// A request to delete a subscription
     case subscriptionDeletion = "clear"
-
-    /// An acknowledgement for a request
-    //case acknowledgement = 6
 }

@@ -148,10 +148,11 @@ extension RemoteStorage: Storage {
      This is the singular function to serve all data retrieval needs.
 
      The sort order of the result is:
-     - ascending, if `end = nil`
-     - descending, if `end != nil` and `start = nil`
+     - descending (newest first), if `start = nil`
+     - ascending (oldest first), if `start != nil` and `end = nil`
      - ascending, if `start < end`
      - descending, if `start > end`
+     - no samples, if `start == end`
 
      The `limitPerNode` is applied in sort order.
 
@@ -174,11 +175,13 @@ extension RemoteStorage: Storage {
      - Parameter start: The start of the interval to delete (exclusive, defaults to `nil`, meaning from beginning of time)
      - Parameter end: The end of the interval to delete (inclusive, defaults to `nil`, meaning to end of time)
      - Parameter depth: The number of levels to include for deletion below the given path
+     - Parameter limitPerNode: The maximum number of samples to delete for each node, in sort order (`nil` deletes all matching samples)
+     - Returns: A request that completes once the deletion message is sent, not when the data is deleted by the remote
      */
     @discardableResult
-    public nonisolated func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?) -> any Request {
-        // TODO: Track deletion requests
-        let message = Message.delete(path, from: start, to: end, depth: depth, id: nil)
+    public nonisolated func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> any Request {
+        // SOIL has no acknowledgements, so the request completes once the message is sent
+        let message = Message.delete(path, from: start, to: end, depth: depth, limit: limitPerNode)
         return connection.send(message: message)
     }
 }

@@ -178,11 +178,11 @@ struct StorageTests {
         do {
             let two = await storage.samples(for: [], from: nil, to: nil, limit: nil)
             try #require(two.count == 2)
-            // Values are returned oldest first
-            #expect(two[0].value == .integer(123))
-            #expect(two[0].timestamp == first)
-            #expect(two[1].value == .integer(234))
-            #expect(two[1].timestamp == second)
+            // Values are returned newest first
+            #expect(two[0].value == .integer(234))
+            #expect(two[0].timestamp == second)
+            #expect(two[1].value == .integer(123))
+            #expect(two[1].timestamp == first)
         }
         do {
             // start date is exclusive, so expect only second value
@@ -195,18 +195,18 @@ struct StorageTests {
             // end date is inclusive, so expect both values
             let two = await storage.samples(for: [], from: nil, to: second, limit: nil)
             try #require(two.count == 2)
-            // Values are returned oldest first
+            // Values are returned newest first
             #expect(two[0].value == .integer(234))
             #expect(two[0].timestamp == second)
             #expect(two[1].value == .integer(123))
             #expect(two[1].timestamp == first)
         }
         do {
-            // limit to 1, so only expect first value
+            // limit to 1, so only expect the newest value
             let one = await storage.samples(for: [], from: nil, to: nil, limit: 1)
             try #require(one.count == 1)
-            #expect(one[0].value == .integer(123))
-            #expect(one[0].timestamp == first)
+            #expect(one[0].value == .integer(234))
+            #expect(one[0].timestamp == second)
         }
     }
 
@@ -224,10 +224,8 @@ struct StorageTests {
 
         let history = await storage.samples(for: [])
         try #require(history.count == samples.count)
-        #expect(history.first! < history.last!, "History should be sorted oldest first")
-        for index in history.indices {
-            let retrieved = history[index]
-            let original = samples[index]
+        #expect(history.last! < history.first!, "History should be sorted newest first")
+        for (retrieved, original) in zip(history, samples.reversed()) {
             let origTime = try #require(original.timestamp)
             #expect(retrieved.value == original.value)
             #expect(retrieved.timestamp.isEqual(to: origTime, tolerance: testTimeTolerance))

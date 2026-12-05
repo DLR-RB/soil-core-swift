@@ -69,7 +69,7 @@ struct FileStorageSegmentTests {
             storage.accept(.integer(index), at: time(Double(index) / 10000))
         }
         // Out-of-order insertion, which rewrites the segment
-        storage.accept(.integer(-1), at: time(0))
+        storage.accept(.integer(-1), at: time(0.00005))
         #expect(try fileNames(in: directory) == ["samples.bin"])
         #expect(storage.samples(for: []).map(\.value) == [0, -1, 1, 2, 3, 4].map { .integer($0) })
     }
@@ -206,8 +206,9 @@ struct FileStorageSegmentTests {
                 reference.accept(ImmutableSampleTree(samples: samples), for: path)
             case 7:
                 let (start, end, depth) = (randomBound(), randomBound(), [nil, 0, 1].randomElement(using: &random)!)
-                storage.delete(path: path, from: start, to: end, depth: depth)
-                reference.delete(path: path, from: start, to: end, depth: depth)
+                let limit = [nil, nil, 0, 1, 3].randomElement(using: &random)!
+                storage.delete(path: path, from: start, to: end, depth: depth, limitPerNode: limit)
+                reference.delete(path: path, from: start, to: end, depth: depth, limitPerNode: limit)
             case 8:
                 // Reopen the storage, so that cached state is discarded
                 storage = FileStorage(directory: directory, format: format, maximumFileSize: maximumFileSize, logger: logger)

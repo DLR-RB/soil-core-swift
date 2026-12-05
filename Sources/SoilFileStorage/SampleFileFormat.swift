@@ -249,7 +249,7 @@ public struct TextSampleFileFormat: SampleFileFormat {
                 throw FormatError.invalidTimestamp(line: lineNumber)
             }
             let value = try valueEncoding.decode(Data(line[line.index(after: separator)...]))
-            samples.append(Sample(value: value, timestamp: Date(timeIntervalSince1970: time)))
+            samples.append(Sample(value: value, timestamp: Timestamp(roundingSecondsSince1970: time)))
         }
         return samples
     }

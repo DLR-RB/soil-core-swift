@@ -160,11 +160,12 @@ public final class FileStorage: SynchronousStorage, @unchecked Sendable {
     // MARK: Storage
 
     @discardableResult
-    public func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?) -> any Request {
+    public func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> any Request {
         lock.withLock {
             do {
                 let nodeURL = try url(for: path)
-                delete(at: nodeURL, from: start, to: end, depth: depth)
+                // Negative limits are treated as zero
+                delete(at: nodeURL, from: start, to: end, depth: depth, limit: limitPerNode.map { max(0, $0) })
                 removeEmptyDirectories(from: nodeURL)
             } catch {
                 logger.error("Failed to delete samples at \(path): \(error)")
@@ -202,7 +203,7 @@ public final class FileStorage: SynchronousStorage, @unchecked Sendable {
         let segments = segments(at: nodeURL)
         let range = SampleRange(start: start, end: end)
         // Same rule as in `selecting(from:to:limit:)`
-        let isDescending = end.map { end in start.map { $0 >= end } ?? true } ?? false
+        let isDescending = start.map { start in end.map { start >= $0 } ?? false } ?? true
         var indices = segments.indices.filter { range.overlaps(segments.bounds(of: $0)) }
         if isDescending {
             indices.reverse()
@@ -230,14 +231,15 @@ public final class FileStorage: SynchronousStorage, @unchecked Sendable {
      */
     private func readSegment(_ segment: Segment) throws -> [Sample] {
         let data = try Data(contentsOf: segment.url)
-        let samples = try format.decode(data)
-        guard samples.isSortedByTime else {
+        var samples = try format.decode(data)
+        if !samples.isSortedByTime {
             // Files may be edited by hand, so sort them, keeping the order of samples with equal timestamps
-            return samples.enumerated()
+            samples = samples.enumerated()
                 .sorted { ($0.element.time, $0.offset) < ($1.element.time, $1.offset) }
                 .map(\.element)
         }
-        return samples
+        // Samples with an existing timestamp are appended to the files, so keep only the last one for each timestamp
+        return samples.removingEarlierDuplicates()
     }
 
     /**
@@ -475,15 +477,20 @@ public final class FileStorage: SynchronousStorage, @unchecked Sendable {
      Recursively delete the samples in an interval, with a maximum depth.
 
      Child directories which become empty are removed.
+     - Parameter limit: The maximum number of samples to delete for each node, in sort order (`nil` deletes all matching samples)
      */
-    private func delete(at nodeURL: URL, from start: Timestamp?, to end: Timestamp?, depth: Int?) {
-        deleteSamples(at: nodeURL, from: start, to: end)
+    private func delete(at nodeURL: URL, from start: Timestamp?, to end: Timestamp?, depth: Int?, limit: Int?) {
+        if let limit {
+            deleteSamples(at: nodeURL, from: start, to: end, limit: limit)
+        } else {
+            deleteSamples(at: nodeURL, from: start, to: end)
+        }
         if let depth, depth <= 0 {
             return
         }
         let childDepth = depth.map { $0 - 1 }
         for childURL in childDirectories(of: nodeURL).values {
-            delete(at: childURL, from: start, to: end, depth: childDepth)
+            delete(at: childURL, from: start, to: end, depth: childDepth, limit: limit)
             removeIfEmpty(childURL)
         }
     }
@@ -508,6 +515,34 @@ public final class FileStorage: SynchronousStorage, @unchecked Sendable {
                     if remaining.count != samples.count {
                         try write(remaining, to: segment, at: nodeURL)
                     }
+                }
+            } catch {
+                logger.error("Failed to delete samples at \(segment.url.path): \(error)")
+            }
+        }
+    }
+
+    /**
+     Delete the first samples of a node in an interval, in the sort order of requests.
+
+     The samples are selected as for a request with the same parameters, and removed from the segments containing them.
+     - Parameter limit: The maximum number of samples to delete
+     */
+    private func deleteSamples(at nodeURL: URL, from start: Timestamp?, to end: Timestamp?, limit: Int) {
+        // Timestamps are unique within a node, so the selected samples are identified by their timestamps
+        let selected = Set(samples(at: nodeURL, from: start, to: end, limit: limit).map(\.timestamp))
+        guard !selected.isEmpty else {
+            return
+        }
+        appendStates[nodeURL] = nil
+        let range = SampleRange(start: start, end: end)
+        let segments = segments(at: nodeURL)
+        for (index, segment) in segments.enumerated() where range.overlaps(segments.bounds(of: index)) {
+            do {
+                let samples = try readSegment(segment)
+                let remaining = samples.filter { !selected.contains($0.timestamp) }
+                if remaining.count != samples.count {
+                    try write(remaining, to: segment, at: nodeURL)
                 }
             } catch {
                 logger.error("Failed to delete samples at \(segment.url.path): \(error)")
@@ -666,7 +701,7 @@ private struct SampleRange {
     let upper: Timestamp?
 
     /**
-     Create the range for the parameters of `tree(for:from:to:depth:limitPerNode:)` or `delete(path:from:to:depth:)`.
+     Create the range for the parameters of `tree(for:from:to:depth:limitPerNode:)` or `delete(path:from:to:depth:limitPerNode:)`.
      */
     init(start: Timestamp?, end: Timestamp?) {
         if let start, let end {
@@ -813,15 +848,38 @@ private extension Array where Element == Sample {
     /**
      Insert a sample, keeping the array sorted by ascending timestamp.
 
-     Samples with equal timestamps are inserted after existing samples.
+     A node holds at most one sample per timestamp, so an existing sample with the same timestamp is replaced.
      */
     mutating func insertSorted(_ sample: Sample) {
         // Most new samples are recent, so check the end first
-        if let last, last.time > sample.time {
-            insert(sample, at: partitioningIndex { $0.time > sample.time })
-        } else {
+        if let last, last.time < sample.time {
             append(sample)
+            return
         }
+        let index = partitioningIndex { $0.time >= sample.time }
+        if index < endIndex, self[index].time == sample.time {
+            self[index] = sample
+        } else {
+            insert(sample, at: index)
+        }
+    }
+
+    /**
+     Remove samples with the same timestamp as a following sample.
+
+     The array must be sorted by ascending timestamp, with samples of equal timestamps in the order they were stored.
+     */
+    func removingEarlierDuplicates() -> [Sample] {
+        var result: [Sample] = []
+        result.reserveCapacity(count)
+        for sample in self {
+            if let last = result.last, last.timestamp == sample.timestamp {
+                result[result.count - 1] = sample
+            } else {
+                result.append(sample)
+            }
+        }
+        return result
     }
 
     /// Indicate if the samples are sorted by ascending timestamp
@@ -835,8 +893,8 @@ private extension Array where Element == Sample {
     func selecting(from start: Timestamp?, to end: Timestamp?, limit: Int?) -> [Sample] {
         guard let start else {
             guard let end else {
-                // Full history, ascending
-                return limit.map { Array(prefix($0)) } ?? self
+                // Full history, descending
+                return descending(indices, limit: limit)
             }
             // Up to `end` (inclusive), descending
             return descending(0..<partitioningIndex { $0.time > end }, limit: limit)

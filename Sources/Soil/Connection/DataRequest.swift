@@ -32,11 +32,8 @@ final class DataRequest {
     /// The timeout task to cancel if the request is completed before timing out
     private let timeout: Task<Void, Never>
 
-    /// The expected number of response messages, extracted from received responses
-    var expectedMessages: Int?
-
-    /// The number of already received messages for this request
-    var receivedMessages = 0
+    /// The number of received and expected response messages
+    private var progress = ResponseProgress()
 
     /**
      Create a request for tracking
@@ -89,8 +86,9 @@ final class DataRequest {
             return true
         }
         // With a depth, the remaining path must not be too long
+        // Negative depths are treated as zero
         let remainingDepth = path.count - self.path.count
-        return remainingDepth <= depth
+        return remainingDepth <= max(0, depth)
     }
 
     /**
@@ -113,73 +111,66 @@ final class DataRequest {
             // to circumvent access restrictions
             return false
         }
-        updateExpectedMessageCount(response.count)
-        receivedMessages += 1
+        progress.didReceiveMessage(count: response.count)
 
-        // Insert the data into the tree
-        // TODO: Limit the number of samples, and the date interval
-        tree.merge(response.data, at: response.path)
+        // Insert the requested data into the tree, and drop samples at paths and times that were not requested
+        // TODO: Limit the number of samples
+        let remainingDepth = depth.map { max(0, $0) - (response.path.count - path.count) }
+        tree.merge(requestedPart(of: response.data, depth: remainingDepth), at: response.path)
         return true
     }
 
     /**
-     Restrict the samples to the requested interval
+     Restrict a received tree to the requested depth and interval.
+     - Parameter tree: The received tree
+     - Parameter depth: The number of levels to keep below the root of the tree, `nil` for all levels
+     - Returns: The tree with only the requested samples and nodes
      */
-    private func limit(_ samples: [Sample]) -> [Sample] {
-        guard let start else {
-            guard let end else {
-                // No interval given, so all samples are relevant
-                return samples
-            }
-            // Only start given, so remove all after end (end is inclusive)
-            return samples.filter { $0.time <= end }
+    private func requestedPart(of tree: any SampleTree, depth: Int?) -> any SampleTree {
+        let samples = tree.samples.filter { isRequested($0.timestamp) }
+        if let depth, depth <= 0 {
+            return ImmutableSampleTree(samples: samples)
         }
-
-        guard let end else {
-            // Only start given, so remove all before start (start is exclusive)
-            return samples.filter { $0.time > start }
-        }
-
-        guard start < end else {
-            // Reverse order (start is exclusive, end is inclusive)
-            return samples.filter { $0.time < start && $0.time >= end }
-        }
-        // "Normal" order (start is exclusive, end is inclusive)
-        return samples.filter { $0.time > start && $0.time <= end }
+        let childDepth = depth.map { $0 - 1 }
+        return ImmutableSampleTree(
+            samples: samples,
+            children: tree.children.mapValues { requestedPart(of: $0, depth: childDepth) })
     }
 
     /**
-     Update the number of expected messages if the response contains this info.
-     - Note: If a mismatching count is received, then the larger one is used.
+     Check if a timestamp is in the requested interval.
+
+     A missing timestamp is treated as "end of time", so it's only requested if no `end` is set.
      */
-    private func updateExpectedMessageCount(_ count: Int?) {
-        guard let count else {
-            // Keep the existing count, since no new one received
-            return
+    private func isRequested(_ time: Timestamp?) -> Bool {
+        guard let time else {
+            return end == nil
         }
-        guard let expectedMessages else {
-            // No previous count, so set the received one
-            expectedMessages = count
-            return
-        }
-        if count == expectedMessages {
-            return
-        }
-        // The previous count does not match the received one, which is an application error.
-        // The count should always be the same for one request.
-        // We just use the higher value, since the component may have "found" additional messages to send.
-        // TODO: Propagate warning about count mismatch
-        if count > expectedMessages {
-            self.expectedMessages = count
+        switch (start, end) {
+        case (nil, nil):
+            return true
+        case (nil, let end?):
+            // End is inclusive
+            return time <= end
+        case (let start?, nil):
+            // Start is exclusive
+            return time > start
+        case (let start?, let end?):
+            if start < end {
+                // "Normal" order (start is exclusive, end is inclusive)
+                return time > start && time <= end
+            }
+            // Reverse order (start is exclusive, end is inclusive), no samples if both are equal
+            return time >= end && time < start
         }
     }
 
     /**
      Indicate if the request is completed
 
-     The request is assumed completed if the number of received messages matches the stated number in the messages.
+     The request is assumed completed if the number of received messages reaches the largest count stated in the messages.
      */
     var hasReceivedAllExpectedMessages: Bool {
-        receivedMessages == expectedMessages
+        progress.isComplete
     }
 }

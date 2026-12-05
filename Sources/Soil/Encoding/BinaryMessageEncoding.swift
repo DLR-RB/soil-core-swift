@@ -27,9 +27,9 @@ import Foundation
 
  The specification leaves some behaviour to the implementation. This encoding behaves as follows:
 
- - **Timestamps:** ``Timestamp`` is a `Date`, which stores the time relative to 2001.
-   Decoded timestamps may therefore be rounded slightly (by about one unit in the last place),
-   values very close to zero become `0`, and `-0` becomes `0`.
+ - **Timestamps:** Decoded timestamps are rounded to whole microseconds,
+   so that the timestamps of this component survive an encoding round trip (see ``Timestamp``).
+   Timestamps of other components with a higher precision are therefore rounded, and `-0` becomes `0`.
  - **Equivalent strings:** Child names are compared using Unicode canonical equivalence.
    Equivalent names with different bytes are treated as duplicates, and the last child is used.
  - **Deterministic encoding:** Children are sorted by name (using the ordering of `String`),
@@ -233,7 +233,7 @@ extension BinaryReader {
         guard value.isFinite else {
             throw error("Invalid timestamp \(value)")
         }
-        return Timestamp(timeIntervalSince1970: value)
+        return Timestamp(roundingSecondsSince1970: value)
     }
 
     private mutating func readTree() throws -> ImmutableSampleTree {

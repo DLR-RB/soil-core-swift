@@ -424,11 +424,11 @@ extension JsonCoding {
             type: type,
             path: fields.path ?? [],
             // In data messages, the `time` belongs to the top-level sample, if present
-            time: isData && fields.hasSample ? nil : fields.time.map(Timestamp.init(timeIntervalSince1970:)),
+            time: isData && fields.hasSample ? nil : fields.time.map(Timestamp.init(roundingSecondsSince1970:)),
             data: isData ? try tree(from: fields, reader: reader) : ImmutableSampleTree.empty,
             count: fields.count,
             depth: fields.depth,
-            end: fields.end.map(Timestamp.init(timeIntervalSince1970:)),
+            end: fields.end.map(Timestamp.init(roundingSecondsSince1970:)),
             id: fields.id)
     }
 
@@ -436,8 +436,10 @@ extension JsonCoding {
         guard fields.hasSample else {
             return ImmutableSampleTree(samples: fields.samples.sorted(), children: fields.children)
         }
+        // The `value` is the first sample of the node, so that an entry of `samples` with the same timestamp replaces it.
+        // The sort is stable, so the order of samples with equal timestamps is kept.
         let sample = try sample(from: fields, reader: reader)
-        return ImmutableSampleTree(samples: (fields.samples + [sample]).sorted(), children: fields.children)
+        return ImmutableSampleTree(samples: ([sample] + fields.samples).sorted(), children: fields.children)
     }
 
     /**
@@ -446,7 +448,7 @@ extension JsonCoding {
      A missing value is interpreted as `null`, which is only allowed if the type is missing or also `null`.
      */
     private static func sample(from fields: Fields, reader: JsonReader) throws -> Sample {
-        let timestamp = fields.time.map(Timestamp.init(timeIntervalSince1970:))
+        let timestamp = fields.time.map(Timestamp.init(roundingSecondsSince1970:))
         if let value = fields.value {
             return Sample(value: value, timestamp: timestamp)
         }
@@ -597,7 +599,11 @@ extension JsonCoding {
         }
         switch try valueType(from: type, reader: reader) {
             case .null:
-                try reader.skipValue()
+                // The value must match the type, so only `null` is allowed
+                guard try reader.peekKind() == .null else {
+                    throw reader.error("Invalid value for type null")
+                }
+                try reader.readNull()
                 return .null
             case .data: return .data(try reader.readData())
             case .integer:

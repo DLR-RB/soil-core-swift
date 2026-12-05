@@ -6,29 +6,28 @@ import Foundation
  A `RemoteConnection` is used for connections to remote components
  that transmit data without being requested, and that can also receive data.
 
- Messages grouped via ids are combined into a single tree before being handed to the
- registered receiver.
+ Each received data message is forwarded to the registered receiver.
+ Data messages with an `id` are responses to requests, which are not sent by this component, so they are dropped.
  */
 public actor RemoteConnection {
 
     /// The connection to receive messages
     public let connection: any MessageConnection
 
-    /// The object managing active message batches
-    private let batches: RemoteDataCollector
+    /// The object forwarding received data to the receiver
+    private let forwarder: RemoteDataForwarder
 
     /**
      Create an interface to a remote transmitter.
      - Parameter receiver: The receiver to get data from the remote
      - Parameter connection: The connection to the component via a transport layer.
-     - Parameter batchTimeout: The number of seconds to wait for incoming data batches
      */
-    public init(receiver: any Receiver, connection: any MessageConnection, batchTimeout: TimeInterval = 30.0) async {
+    public init(receiver: any Receiver, connection: any MessageConnection) async {
         self.connection = connection
-        self.batches = .init(receiver: receiver, batchTimeout: batchTimeout)
+        self.forwarder = .init(receiver: receiver)
 
         // Register to receive messages from the component
-        await connection.setReceiver(batches).wait()
+        await connection.setReceiver(forwarder).wait()
     }
 }
 
@@ -47,13 +46,13 @@ extension RemoteConnection: Distributor {
      */
     @discardableResult
     public nonisolated func setReceiver(_ receiver: (any Receiver)?) -> any Request {
-        batches.setReceiver(receiver)
+        forwarder.setReceiver(receiver)
     }
 
     /**
      Get the receiver of incoming messages of this connection.
      */
     public func getReceiver() async -> (any Receiver)? {
-        await batches.getReceiver()
+        await forwarder.getReceiver()
     }
 }

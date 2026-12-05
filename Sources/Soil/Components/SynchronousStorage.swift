@@ -7,7 +7,7 @@ import Foundation
  A single synchronous implementation of that function also satisfies the asynchronous requirement of `Provider`,
  so a conforming type can be used everywhere a SOIL `Storage` is expected (e.g. with `HostedObservableStorage`).
 
- Conforming types must also ensure that `accept(_:for:)` and `delete(path:from:to:depth:)` are applied
+ Conforming types must also ensure that `accept(_:for:)` and `delete(path:from:to:depth:limitPerNode:)` are applied
  **before** the functions return, so that subsequent reads observe the changes.
  The returned request can then simply be a `CompletedRequest`.
 
@@ -21,7 +21,7 @@ import Foundation
 
      func accept(_ tree: any SampleTree, for path: Path) -> any Request { ...; return CompletedRequest() }
 
-     func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?) -> any Request { ...; return CompletedRequest() }
+     func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> any Request { ...; return CompletedRequest() }
  }
  ```
 
@@ -35,10 +35,11 @@ public protocol SynchronousStorage: Storage {
 
      This is the synchronous variant of `Provider.tree(for:from:to:depth:limitPerNode:)`,
      and must follow the same rules regarding sort order and limits:
-     - ascending, if `end = nil`
-     - descending, if `end != nil` and `start = nil`
+     - descending (newest first), if `start = nil`
+     - ascending (oldest first), if `start != nil` and `end = nil`
      - ascending, if `start < end`
      - descending, if `start > end`
+     - no samples, if `start == end`
 
      - Parameter path: The requested path.
      - Parameter start: The start of the requested interval (exclusive, `nil` meaning from beginning of time)

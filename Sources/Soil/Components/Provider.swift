@@ -15,12 +15,26 @@ public protocol Provider: Sendable {
      This is the singular function to serve all data retrieval needs.
 
      The sort order of the result is:
-     - ascending, if `end = nil`
-     - descending, if `end != nil` and `start = nil`
+     - descending (newest first), if `start = nil`
+     - ascending (oldest first), if `start != nil` and `end = nil`
      - ascending, if `start < end`
      - descending, if `start > end`
+     - no samples, if `start == end`
 
      The `limitPerNode` is applied in sort order.
+
+     ### Samples without timestamp
+
+     A sample without a timestamp is the current value of a node, and there can be at most one for each node.
+     When selecting and sorting samples, it is treated as having the timestamp "end of time".
+     It is therefore only selected if `end` is `nil`, and is the newest sample of the node.
+     Providers may set the timestamp to the current time (e.g. when storing a sample), but are not required to do so,
+     since simple providers may only provide current values, and may not have a clock.
+
+     ### Unique timestamps
+
+     A node holds at most one sample for each timestamp.
+     Storing a sample with the timestamp of an existing sample replaces the existing one.
 
      - Parameter path: The requested path.
      - Parameter start: The start of the requested interval (exclusive, defaults to `nil`, meaning from beginning of time)
@@ -53,10 +67,11 @@ extension Provider {
      Provides the values in a given date range for a path, regardless of the value type.
 
      The sort order of the result is:
-     - ascending, if `end = nil`
-     - descending, if `end != nil` and `start = nil`
+     - descending (newest first), if `start = nil`
+     - ascending (oldest first), if `start != nil` and `end = nil`
      - ascending, if `start < end`
      - descending, if `start > end`
+     - no samples, if `start == end`
 
      The `limit` is applied in sort order.
 
@@ -83,7 +98,7 @@ extension Provider {
     /**
      Get the current value for a path.
      - Parameter path: The requested path
-     - Returns: The most recent timestamped value for the path, if present
+     - Returns: The newest value for the path, if present
      */
     public func currentValue(for path: Path = []) async -> Value? {
         await currentSample(for: path)?.value
@@ -120,21 +135,25 @@ extension Provider {
 
     /**
      Get the current value for a path.
+
+     The current value is the newest sample of the node, which is requested without `start` and `end`, and a limit of `1`.
      - Parameter path: The requested path
-     - Returns: The most recent timestamped value for the path, if present
+     - Returns: The newest sample for the path, if present
      */
     public func currentSample(for path: Path = []) async -> Sample? {
-        await sample(for: path, beforeOrAt: .current())
+        await tree(for: path, from: nil, to: nil, depth: 0, limitPerNode: 1).samples.first
     }
 
     /**
      Get the current values of a path, including sub-paths up to a given depth
+
+     The current value of a node is its newest sample, which is requested without `start` and `end`, and a limit of `1`.
      - Parameter path: The requested path
      - Parameter depth: The number of levels in the sub-tree to include
      - Returns: The sample containing the current values of the requested sub-tree.
      */
     public func currentTree(for path: Path = [], depth: Int? = nil) async -> any SampleTree {
-        await tree(for: path, from: nil, to: .current(), depth: depth, limitPerNode: 1)
+        await tree(for: path, from: nil, to: nil, depth: depth, limitPerNode: 1)
     }
 
     /**

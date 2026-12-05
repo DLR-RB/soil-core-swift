@@ -224,9 +224,10 @@ struct ValueTests {
         await storage.accept("a", for: path, at: Date(timeIntervalSince1970: 2)).wait()
         await storage.accept(3, for: path, at: Date(timeIntervalSince1970: 3)).wait()
 
+        // Without start and end, the newest samples are returned first
         let values = await storage.values(for: path, as: Int.self)
-        #expect(values.map(\.value) == [1, 3])
-        #expect(values.map(\.timestamp) == [Date(timeIntervalSince1970: 1), Date(timeIntervalSince1970: 3)])
+        #expect(values.map(\.value) == [3, 1])
+        #expect(values.map(\.timestamp) == [Date(timeIntervalSince1970: 3), Date(timeIntervalSince1970: 1)])
     }
 
     @Test("Samples and trees")

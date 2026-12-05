@@ -3,6 +3,8 @@
  An asynchronuous request.
 
  Use this request to execute an async function and optionally wait for the result.
+
+ - Note: Each request runs in a separate task, so multiple requests may execute in any order.
  */
 public final class AsyncRequest: Request {
 
