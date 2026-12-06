@@ -23,6 +23,29 @@ jobs:
       - name: Test
         run: swift test --skip-build
 
+  docs:
+    name: Documentation
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift version
+        run: swift --version
+      - name: Generate symbol graphs
+        run: swift package dump-symbol-graph --minimum-access-level public
+      - name: Build documentation
+        run: |
+          graphs=$(dirname "$(find .build -name Soil.symbols.json -path '*/symbolgraph/*' | head -1)")
+          for module in Soil SoilFileStorage; do
+            mkdir -p ".build/docs-symbols/$module" .build/docs
+            find "$graphs" -name "$module.symbols.json" -o -name "$module@*.symbols.json" | xargs -I{} cp {} ".build/docs-symbols/$module/"
+            xcrun docc convert "Sources/$module/$module.docc" \
+              --additional-symbol-graph-dir ".build/docs-symbols/$module" \
+              --fallback-display-name "$module" \
+              --fallback-bundle-identifier "$module" \
+              --output-path ".build/docs/$module.doccarchive" \
+              --warnings-as-errors
+          done
+
   linux:
     name: Linux (Swift ${{ matrix.swift }})
     runs-on: ubuntu-latest

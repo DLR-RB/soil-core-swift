@@ -53,9 +53,9 @@ extension Provider {
     /**
      Get the values of a path at a specific point in time, including sub-paths
 
-     For each node, this function returns the most recent sample that is before or at the specified date.
+     For each node, this function returns the most recent sample that is before or at the specified time.
      - Parameter path: The requested path
-     - Parameter date: The point in time which is requested (inclusive, `nil` indicates the current time).
+     - Parameter time: The point in time which is requested (inclusive).
      - Parameter depth: The number of levels in the sub-tree to include
      - Returns: The sample containing the current values of the requested sub-tree.
      */

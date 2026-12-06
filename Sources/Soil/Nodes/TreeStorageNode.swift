@@ -74,7 +74,7 @@ extension TreeStorageNode: AnyStorageNode {
 
     /**
      Create a generic storage node for a child of this node.
-     - Parameter name: The name of the child.
+     - Parameter component: The path component of the child.
      - Returns: The node representing the child.
      */
     public func child(named component: String) -> StorageNode {

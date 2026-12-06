@@ -1,3 +1,27 @@
 # CHANGELOG
 
-This implementation is still in development, and has no official releases yet.
+## 1.0.0
+
+The first release of the SOIL core implementation in Swift.
+
+### Soil
+
+- Primitives: values, paths, samples, timestamps and sample trees
+- Component protocols (`Receiver`, `Provider`, `Storage`, `SynchronousStorage`, `Distributor`, `Observable`, `ObservableStorage`)
+- In-memory storages, and observable wrappers to track subscriptions with path rules
+- Typed storage nodes, and conversion of Swift types with `ValueConvertible` and `SampleTreeConvertible`
+- Value encodings (binary, JSON and compact JSON)
+- Request tracking and timeout handling for network calls
+- Layered transport: stream framing (`SyncByteLengthFraming`) and message encodings (binary, JSON and compact JSON)
+- Connection adapters to host local components (`Hosted*`) and to use remote components as if they were local (`Remote*`)
+- Logging and debugging utilities
+
+### SoilFileStorage
+
+- `FileStorage` to persist samples in a directory tree, with binary or text file formats, configurable directory naming, and segmented files
+
+### Documentation
+
+- DocC documentation for both modules, including guides on execution order, Swift types, trees, and connecting components
+
+Supports macOS 13+, iOS 15+, tvOS 15+, watchOS 8+, Linux and Windows (Swift 6.2+).

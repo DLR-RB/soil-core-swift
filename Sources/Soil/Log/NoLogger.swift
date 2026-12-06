@@ -46,12 +46,9 @@ public actor NoLogger: Logger {
      Log a formatted string at the given level.
 
      Messages below the logger's level are ignored.
-     Logs a string initialized by using the given format string as a template
-     into which the remaining argument values are substituted according to the user's default locale.
 
      - Parameter level: The log level of the message
-     - Parameter format: The log message
-     - Parameter arguments: The arguments for the format string
+     - Parameter message: The log message
      */
     public nonisolated func log(_ level: LogLevel, _ message: String) -> any Request {
         // All logs are simply ignored

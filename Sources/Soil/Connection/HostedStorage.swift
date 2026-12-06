@@ -176,8 +176,7 @@ extension HostedStorage: Storage {
      - Returns: A request handle, to optionally wait until the data is stored.
      - Note: This function is not marked `async`, because it is viewed as a request to store data.
        The data does not actually need to be stored when the function returns, and should return as fast as possible.
-       To wait until the data is stored, use ``commit()``
-     - SeeAlso: ``commit(_:for:)``
+       To wait until the data is stored, wait for the returned request.
      */
     @discardableResult
     public nonisolated func accept(_ tree: SampleTree, for path: Path) -> any Request {

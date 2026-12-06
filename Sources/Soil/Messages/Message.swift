@@ -87,9 +87,8 @@ public struct Message: Sendable {
      Create a message.
      - Parameter type: The message type
      - Parameter path: The path associated with the data or request
-     - Parameter value: The single value in a data message
      - Parameter time: The value timestamp or start date
-     - Parameter samples: The samples in a data message
+     - Parameter data: The samples in a data message
      - Parameter count: The limit per node in requests and deletions, or the message count in responses
      - Parameter depth: The subscription depth
      - Parameter end: The end date in history requests
@@ -270,6 +269,7 @@ extension Message {
     /**
      Create a request to delete a subscription.
      - Parameter path: The path for which to delete subscription rules
+     - Parameter depth: The depth of the rules to delete (`nil` indicates the full sub-tree)
      - Note: The message type will be set to `subscriptionDeletion`
      */
     public static func deleteRules(at path: Path, depth: Int? = nil) -> Self {
