@@ -7,7 +7,7 @@ public actor ObservingStorage: ObservableStorage {
     private let storage: any Storage
 
     /// The subscriptions, indexed by their id
-    private let subscriptions = SubscriptionTree()
+    private(set) var subscriptions = PathRules()
 
     /// Subscription data receiver
     private var receiver: (any Receiver)?
@@ -113,7 +113,7 @@ extension ObservingStorage: Observable {
      - Returns: `true`, if the path matches
      */
     public func isSubscribed(to path: Path) -> Bool {
-        subscriptions.isSubscribed(to: path)
+        subscriptions.isIncluded(path)
     }
 
     /**
@@ -123,7 +123,7 @@ extension ObservingStorage: Observable {
      - Returns: The reduced tree, if any inclusion rules match, otherwise `null`
      */
     public func reduce(_ tree: any SampleTree, at path: Path) -> (any SampleTree)? {
-        subscriptions.reduce(tree, for: path)
+        subscriptions.reduce(tree, at: path)
     }
 }
 

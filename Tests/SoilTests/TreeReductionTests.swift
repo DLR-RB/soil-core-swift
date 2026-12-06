@@ -29,8 +29,8 @@ struct TreeReductionTests {
             ]
         )
 
-        let rootSubscriptions = SubscriptionTree()
-        rootSubscriptions.include(depth: nil)
+        var rootSubscriptions = PathRules()
+        rootSubscriptions.include([], depth: nil)
 
         let reduced = try #require(rootSubscriptions.reduce(original))
         #expect(reduced.samples.count == 1)
@@ -76,8 +76,8 @@ struct TreeReductionTests {
             ]
         )
 
-        let rootSubscriptions = SubscriptionTree()
-        rootSubscriptions.include(depth: 0)
+        var rootSubscriptions = PathRules()
+        rootSubscriptions.include([], depth: 0)
 
         let reduced = try #require(rootSubscriptions.reduce(original))
         #expect(reduced.samples.count == 1)
@@ -107,9 +107,9 @@ struct TreeReductionTests {
             ]
         )
 
-        let rootSubscriptions = SubscriptionTree()
-        rootSubscriptions.include(depth: nil)
-        rootSubscriptions.exclude(depth: 0)
+        var rootSubscriptions = PathRules()
+        rootSubscriptions.include([], depth: nil)
+        rootSubscriptions.exclude([], depth: 0)
 
         let reduced = try #require(rootSubscriptions.reduce(original))
         #expect(reduced.samples.count == 0)
@@ -155,11 +155,10 @@ struct TreeReductionTests {
             ]
         )
 
-        let rootSubscriptions = SubscriptionTree()
-        rootSubscriptions.include(depth: nil)
+        var rootSubscriptions = PathRules()
+        rootSubscriptions.include([], depth: nil)
 
-        let aSubscriptions = rootSubscriptions.createChild(named: "a")
-        aSubscriptions.exclude(depth: nil)
+        rootSubscriptions.exclude(["a"], depth: nil)
 
         let reduced = try #require(rootSubscriptions.reduce(original))
         #expect(reduced.samples.count == 1)
@@ -199,11 +198,10 @@ struct TreeReductionTests {
             ]
         )
 
-        let rootSubscriptions = SubscriptionTree()
-        rootSubscriptions.include(depth: nil)
+        var rootSubscriptions = PathRules()
+        rootSubscriptions.include([], depth: nil)
 
-        let aSubscriptions = rootSubscriptions.createChild(named: "a")
-        aSubscriptions.exclude(depth: 0)
+        rootSubscriptions.exclude(["a"], depth: 0)
 
         let reduced = try #require(rootSubscriptions.reduce(original))
         #expect(reduced.samples.count == 1)

@@ -29,25 +29,25 @@ struct NegativeDepthTests {
 
     @Test("Subscription rules with negative depth")
     func subscriptionRules() {
-        let tree = SubscriptionTree()
+        var tree = PathRules()
         tree.include(["a"], depth: -1)
-        #expect(tree.isSubscribed(to: ["a"]))
-        #expect(!tree.isSubscribed(to: ["a", "b"]))
+        #expect(tree.isIncluded(["a"]))
+        #expect(!tree.isIncluded(["a", "b"]))
 
         tree.include(["a", "b"], depth: nil)
         tree.exclude(["a"], depth: -2)
-        #expect(!tree.isSubscribed(to: ["a"]))
-        #expect(tree.isSubscribed(to: ["a", "b"]))
+        #expect(!tree.isIncluded(["a"]))
+        #expect(tree.isIncluded(["a", "b"]))
     }
 
     @Test("Deleting subscription rules with negative depth")
     func deleteRules() {
-        let tree = SubscriptionTree()
+        var tree = PathRules()
         tree.include(["a"], depth: nil)
         tree.include(["a", "b"], depth: nil)
         tree.deleteRules(at: ["a"], depth: -1)
-        #expect(!tree.isSubscribed(to: ["a"]))
-        #expect(tree.isSubscribed(to: ["a", "b"]))
+        #expect(!tree.isIncluded(["a"]))
+        #expect(tree.isIncluded(["a", "b"]))
         #expect(tree.totalNumberOfRules == 1)
     }
 }

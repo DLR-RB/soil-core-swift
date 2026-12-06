@@ -8,7 +8,7 @@ public actor RemoteObservable {
     public let connection: any MessageConnection
 
     /// The subscription tree with the inclusion and exclusion rules
-    private let subscriptions: SubscriptionTree
+    private(set) var subscriptions: PathRules
 
     /// The receiver of the subscription updates
     private var receiver: (any Receiver)?
@@ -38,7 +38,7 @@ public actor RemoteObservable {
         }
 
         // Reduce the received tree according to the subscription rules
-        guard let reduced = subscriptions.reduce(message.data, for: message.path) else {
+        guard let reduced = subscriptions.reduce(message.data, at: message.path) else {
             return
         }
         // Note: We don't wait for subscription receiver requests
@@ -192,7 +192,7 @@ extension RemoteObservable: Observable {
      - Returns: `true`, if the path matches
      */
     public func isSubscribed(to path: Path) -> Bool {
-        subscriptions.isSubscribed(to: path)
+        subscriptions.isIncluded(path)
     }
 
     /**
@@ -202,6 +202,6 @@ extension RemoteObservable: Observable {
      - Returns: The reduced tree, if any inclusion rules match, otherwise `null`
      */
     public func reduce(_ tree: SampleTree, at path: Path) -> SampleTree? {
-        subscriptions.reduce(tree, for: path)
+        subscriptions.reduce(tree, at: path)
     }
 }
