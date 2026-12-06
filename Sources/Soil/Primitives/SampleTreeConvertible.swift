@@ -35,41 +35,41 @@ public protocol SampleTreeConvertible: Sendable {
      - Parameter sampleTree: The SOIL tree to convert
      - Returns: `nil`, if the tree can't be converted
      */
-    init?(sampleTree: any SampleTree)
+    init?(sampleTree: SampleTree)
 
     /**
      The value converted to a SOIL tree.
      - Throws: An error, if the value can't be represented as a SOIL tree
      */
-    var sampleTree: any SampleTree { get throws }
+    var sampleTree: SampleTree { get throws }
 }
 
 // MARK: Default implementations
 
 extension SampleTreeConvertible where Self: ValueConvertible {
 
-    public init?(sampleTree: any SampleTree) {
+    public init?(sampleTree: SampleTree) {
         guard let value = sampleTree.currentValue(as: Self.self) else {
             return nil
         }
         self = value
     }
 
-    public var sampleTree: any SampleTree {
-        get throws { ImmutableSampleTree(value: try soilValue) }
+    public var sampleTree: SampleTree {
+        get throws { SampleTree(value: try soilValue) }
     }
 }
 
 extension SampleTreeConvertible where Self: Codable {
 
-    public init?(sampleTree: any SampleTree) {
+    public init?(sampleTree: SampleTree) {
         guard let value = try? ValueDecoder().decode(Self.self, from: sampleTree.mergedValue) else {
             return nil
         }
         self = value
     }
 
-    public var sampleTree: any SampleTree {
+    public var sampleTree: SampleTree {
         get throws { try ValueEncoder().encode(self).expandedTree }
     }
 }
@@ -78,14 +78,14 @@ extension SampleTreeConvertible where Self: ValueConvertible & Codable {
 
     // Prefer the tree structure, otherwise the type could just be stored as a value
 
-    public init?(sampleTree: any SampleTree) {
+    public init?(sampleTree: SampleTree) {
         guard let value = try? ValueDecoder().decode(Self.self, from: sampleTree.mergedValue) else {
             return nil
         }
         self = value
     }
 
-    public var sampleTree: any SampleTree {
+    public var sampleTree: SampleTree {
         get throws { try ValueEncoder().encode(self).expandedTree }
     }
 }
@@ -95,11 +95,11 @@ extension SampleTreeConvertible where Self: ValueConvertible & Codable {
 extension Value {
 
     /// The value as a tree, where maps are expanded into child nodes
-    fileprivate var expandedTree: any SampleTree {
+    fileprivate var expandedTree: SampleTree {
         guard case .map(let values) = self else {
-            return ImmutableSampleTree(value: self)
+            return SampleTree(value: self)
         }
-        return ImmutableSampleTree(children: values.mapValues { $0.expandedTree })
+        return SampleTree(children: values.mapValues { $0.expandedTree })
     }
 }
 
@@ -123,8 +123,8 @@ extension SampleTree {
      - Parameter timestamp: The timestamp to set
      - Returns: The tree with the timestamps set
      */
-    func withTimestamp(_ timestamp: Timestamp) -> any SampleTree {
-        ImmutableSampleTree(
+    func withTimestamp(_ timestamp: Timestamp) -> SampleTree {
+        SampleTree(
             samples: samples.map { $0.timestamp == nil ? Sample(value: $0.value, timestamp: timestamp) : $0 },
             children: children.mapValues { $0.withTimestamp(timestamp) })
     }

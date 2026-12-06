@@ -212,7 +212,7 @@ struct JsonEncodingTests {
 
     @Test("Fully populated message")
     func fullMessage() throws {
-        let tree = ImmutableSampleTree(
+        let tree = SampleTree(
             samples: [
                 sample(10, .integer(10)),
                 sample(20, .integer(20))
@@ -246,7 +246,7 @@ struct JsonEncodingTests {
 
     @Test("Large integers")
     func largeIntegers() throws {
-        let tree = ImmutableSampleTree(value: .integer(Int.max))
+        let tree = SampleTree(value: .integer(Int.max))
         let message = Message(
             type: .data,
             path: ["large"],
@@ -261,7 +261,7 @@ struct JsonEncodingTests {
 
     @Test("Negative integers")
     func negativeIntegers() throws {
-        let tree = ImmutableSampleTree(value: .integer(Int.min))
+        let tree = SampleTree(value: .integer(Int.min))
         let message = Message(
             type: .data,
             path: ["negative"],
@@ -299,12 +299,12 @@ struct JsonEncodingTests {
     func multipleMessages() throws {
         let messages: [Message] = [
             Message(type: .data, path: ["a"]),
-            Message(type: .request, path: ["b"], data: ImmutableSampleTree(value: .integer(1))),
-            Message(type: .deletionRequest, path: ["c"], data : ImmutableSampleTree(value: .null)),
+            Message(type: .request, path: ["b"], data: SampleTree(value: .integer(1))),
+            Message(type: .deletionRequest, path: ["c"], data : SampleTree(value: .null)),
             Message(
                 type: .subscriptionDeletion,
                 path: ["d"],
-                data: ImmutableSampleTree(sample: sample(1, .integer(1)))
+                data: SampleTree(sample: sample(1, .integer(1)))
             )
         ]
 
@@ -368,14 +368,14 @@ struct JsonEncodingTests {
             type: .data,
             path: ["some", "path"],
             time: .init(timeIntervalSince1970: 123),
-            data: ImmutableSampleTree(
+            data: SampleTree(
                 samples: [
                     Sample(value: .double(111), timeIntervalSince1970: 222.0),
                     Sample(value: .integer(222), timeIntervalSince1970: 333)
                 ],
                 children: [
-                    "child" : ImmutableSampleTree(sample: Sample(value: .string("333"), timeIntervalSince1970: 444)),
-                    "other" : ImmutableSampleTree(samples: [
+                    "child" : SampleTree(sample: Sample(value: .string("333"), timeIntervalSince1970: 444)),
+                    "other" : SampleTree(samples: [
                         Sample(value: .data(Data(repeating: 42, count: 3)), timeIntervalSince1970: 555),
                         Sample(value: .path(["link", "there"]), timeIntervalSince1970: 666),
                         Sample(value: .null, timeIntervalSince1970: 777)

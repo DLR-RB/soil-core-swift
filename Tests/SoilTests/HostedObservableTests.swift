@@ -289,7 +289,7 @@ class HostedObservableTests {
         // since the subscription filtering was already done by the observable.
         let (hosted, _, connection) = await makeHosted()
 
-        let tree = ImmutableSampleTree(value: .string("x"), timestamp: nil)
+        let tree = SampleTree(value: .string("x"), timestamp: nil)
         await hosted.accept(tree, for: ["p"]).wait()
 
         let messages = await connection.sentMessages

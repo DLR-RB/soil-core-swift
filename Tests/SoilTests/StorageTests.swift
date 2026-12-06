@@ -64,11 +64,11 @@ struct StorageTests {
         let now = Timestamp.current()
 
         do {
-            let c = ImmutableSampleTree(value: .integer(123), timestamp: now)
-            let d = ImmutableSampleTree(value: .double(3.14), timestamp: now)
-            let b = ImmutableSampleTree(children: ["c" : c, "d" : d])
-            let e = ImmutableSampleTree(value: .string("some"), timestamp: now)
-            let a = ImmutableSampleTree(children: ["b" : b, "e" : e])
+            let c = SampleTree(value: .integer(123), timestamp: now)
+            let d = SampleTree(value: .double(3.14), timestamp: now)
+            let b = SampleTree(children: ["c" : c, "d" : d])
+            let e = SampleTree(value: .string("some"), timestamp: now)
+            let a = SampleTree(children: ["b" : b, "e" : e])
             await storage.accept(a, for: ["a"]).wait()
         }
 

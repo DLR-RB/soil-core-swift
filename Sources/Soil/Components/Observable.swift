@@ -60,7 +60,7 @@ extension Observable {
     /**
      Reduce a tree at a path to contain only the subscribed data.
      */
-    func dataForReceiver(tree: SampleTree, path: Path) async -> (tree: any SampleTree, path: Path)? {
+    func dataForReceiver(tree: SampleTree, path: Path) async -> (tree: SampleTree, path: Path)? {
         // Filter the data according to the subscription rules
         guard let reduced = await reduce(tree, at: path) else {
             return nil

@@ -109,15 +109,15 @@ struct InMemoryStorageTests {
 
         let now = Timestamp.current()
         do {
-            let cTree = ImmutableSampleTree(value: .string("hello"), timestamp: now)
-            let fTree = ImmutableSampleTree(value: .double(3.14), timestamp: now)
-            let bTree = ImmutableSampleTree(children: ["c" : cTree, "f" : fTree])
-            let eTree = ImmutableSampleTree(value: .path(["z", "x"]), timestamp: now)
-            let dTree = ImmutableSampleTree(children: ["e" : eTree])
-            let aTree = ImmutableSampleTree(value: .integer(123), timestamp: now, children: [
+            let cTree = SampleTree(value: .string("hello"), timestamp: now)
+            let fTree = SampleTree(value: .double(3.14), timestamp: now)
+            let bTree = SampleTree(children: ["c" : cTree, "f" : fTree])
+            let eTree = SampleTree(value: .path(["z", "x"]), timestamp: now)
+            let dTree = SampleTree(children: ["e" : eTree])
+            let aTree = SampleTree(value: .integer(123), timestamp: now, children: [
                 "d" : dTree
             ])
-            let tree = ImmutableSampleTree(children: ["a" : aTree, "b" : bTree])
+            let tree = SampleTree(children: ["a" : aTree, "b" : bTree])
             await storage.accept(tree, for: []).wait()
         }
 

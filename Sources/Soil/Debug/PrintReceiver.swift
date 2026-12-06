@@ -45,7 +45,7 @@ extension PrintReceiver: Receiver {
      - Returns: A request handle, to optionally wait until the data is printed.
      */
     @discardableResult
-    public func accept(_ tree: any SampleTree, for path: Path) -> any Request {
+    public func accept(_ tree: SampleTree, for path: Path) -> any Request {
         print(tree, for: path)
         return CompletedRequest()
     }
@@ -60,7 +60,7 @@ extension PrintReceiver: Receiver {
     /**
      Print all samples of a tree, formatted using the path and date formatter
      */
-    private func print(_ tree: any SampleTree, for path: Path) {
+    private func print(_ tree: SampleTree, for path: Path) {
         let pathString = pathFormatter.string(from: path)
         for sample in tree.samples {
             Swift.print("\(prefix)\(pathString): \(sample.value) (\(timeString(for: sample)))")

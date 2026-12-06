@@ -30,7 +30,7 @@ struct SpecificationTests {
         await storage.accept(.integer(0), for: ["a"], at: time.addingTimeInterval(-1)).wait()
         await storage.accept(.integer(2), for: ["a"], at: time).wait()
         // Several samples with the same timestamp in one message: the last one wins
-        let tree = ImmutableSampleTree(samples: [
+        let tree = SampleTree(samples: [
             Sample(value: .integer(3), timestamp: time.addingTimeInterval(-1)),
             Sample(value: .integer(4), timestamp: time.addingTimeInterval(-1)),
         ])
@@ -137,12 +137,12 @@ struct SpecificationTests {
             await remote.tree(for: ["a"], from: start, to: nil, depth: 0, limitPerNode: nil)
         }
         let request = try #require(try await messages(of: connection, count: 1).first)
-        let response = ImmutableSampleTree(
+        let response = SampleTree(
             samples: [
                 Sample(value: .integer(1), timestamp: start),
                 Sample(value: .integer(2), timestamp: start.addingTimeInterval(1)),
             ],
-            children: ["b": ImmutableSampleTree(samples: [Sample(value: .integer(3), timestamp: start.addingTimeInterval(1))])])
+            children: ["b": SampleTree(samples: [Sample(value: .integer(3), timestamp: start.addingTimeInterval(1))])])
         await connection.receive(.tree(response, for: ["a"], inResponseTo: request.id, totalMessages: 1))
         let tree = await task.value
         // The start is exclusive, and the child is beyond the requested depth
@@ -154,7 +154,7 @@ struct SpecificationTests {
     private func storageWithFiveSamples() async -> InMemoryStorage {
         let storage = InMemoryStorage()
         let samples = (1...5).map { Sample(value: .integer($0), timestamp: Timestamp(timeIntervalSince1970: Double($0))) }
-        await storage.accept(ImmutableSampleTree(samples: samples), for: ["a"]).wait()
+        await storage.accept(SampleTree(samples: samples), for: ["a"]).wait()
         return storage
     }
 

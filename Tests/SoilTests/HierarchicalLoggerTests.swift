@@ -14,20 +14,20 @@ private final class TestStorage: Storage {
 
     func tree(for path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) async -> SampleTree {
         guard let level = logLevels[path] else {
-            return ImmutableSampleTree.empty
+            return SampleTree.empty
         }
         if let start, level.time <= start {
-            return ImmutableSampleTree.empty
+            return SampleTree.empty
         }
         if let end, level.time > end {
-            return ImmutableSampleTree.empty
+            return SampleTree.empty
         }
-        return ImmutableSampleTree(sample: level)
+        return SampleTree(sample: level)
     }
 
     nonisolated(unsafe) var logged: (path: Path, sample: Sample)?
 
-    func accept(_ tree: any SampleTree, for path: Path) -> any Request {
+    func accept(_ tree: SampleTree, for path: Path) -> any Request {
         guard let sample = tree.samples.first else {
             return CompletedRequest()
         }

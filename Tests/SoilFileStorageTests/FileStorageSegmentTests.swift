@@ -32,10 +32,10 @@ struct FileStorageSegmentTests {
     }
 
     /// Remove empty nodes, since `InMemorySynchronousStorage` keeps some empty nodes after deletion, while `FileStorage` removes them
-    private func pruned(_ tree: any SampleTree) -> ImmutableSampleTree {
-        ImmutableSampleTree(
+    private func pruned(_ tree: SampleTree) -> SampleTree {
+        SampleTree(
             samples: tree.samples,
-            children: tree.children.filter { !$0.value.isEmpty }.mapValues { pruned($0) as any SampleTree }
+            children: tree.children.filter { !$0.value.isEmpty }.mapValues { pruned($0) as SampleTree }
         )
     }
 
@@ -195,15 +195,15 @@ struct FileStorageSegmentTests {
                 let samples = (0..<Int.random(in: 1...3, using: &random)).map {
                     Sample(value: .integer(step * 10 + $0), timestamp: time(newest))
                 }
-                storage.accept(ImmutableSampleTree(samples: samples), for: path)
-                reference.accept(ImmutableSampleTree(samples: samples), for: path)
+                storage.accept(SampleTree(samples: samples), for: path)
+                reference.accept(SampleTree(samples: samples), for: path)
             case 4..<7:
                 // Insert samples at random times, possibly unsorted
                 let samples = (0..<Int.random(in: 1...4, using: &random)).map {
                     Sample(value: .string("\(step)-\($0)"), timestamp: randomTime())
                 }
-                storage.accept(ImmutableSampleTree(samples: samples), for: path)
-                reference.accept(ImmutableSampleTree(samples: samples), for: path)
+                storage.accept(SampleTree(samples: samples), for: path)
+                reference.accept(SampleTree(samples: samples), for: path)
             case 7:
                 let (start, end, depth) = (randomBound(), randomBound(), [nil, 0, 1].randomElement(using: &random)!)
                 let limit = [nil, nil, 0, 1, 3].randomElement(using: &random)!

@@ -38,12 +38,12 @@ struct FileStorageTests {
     private func makeStorages(in directory: URL, format: any SampleFileFormat) -> (FileStorage, InMemorySynchronousStorage) {
         let storage = FileStorage(directory: directory, format: format)
         let reference = InMemorySynchronousStorage()
-        let tree = ImmutableSampleTree(
+        let tree = SampleTree(
             samples: (1...5).map { Sample(value: .integer($0), timestamp: time(Double($0))) },
             children: [
-                "a": ImmutableSampleTree(
+                "a": SampleTree(
                     samples: [Sample(value: .string("x"), timestamp: time(2)), Sample(value: .string("y"), timestamp: time(4))],
-                    children: ["b": ImmutableSampleTree(sample: Sample(value: .integer(9), timestamp: time(3)))]
+                    children: ["b": SampleTree(sample: Sample(value: .integer(9), timestamp: time(3)))]
                 )
             ]
         )

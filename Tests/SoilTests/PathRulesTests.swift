@@ -6,12 +6,12 @@ import Soil
 struct PathRulesTests {
 
     /// A tree with the structure `/a=1`, `/b=2`, `/b/c=3`, `/d=4`
-    private let tree = ImmutableSampleTree(children: [
-        "a": ImmutableSampleTree(value: .integer(1)),
-        "b": ImmutableSampleTree(value: .integer(2), children: [
-            "c": ImmutableSampleTree(value: .integer(3))
+    private let tree = SampleTree(children: [
+        "a": SampleTree(value: .integer(1)),
+        "b": SampleTree(value: .integer(2), children: [
+            "c": SampleTree(value: .integer(3))
         ]),
-        "d": ImmutableSampleTree(value: .integer(4)),
+        "d": SampleTree(value: .integer(4)),
     ])
 
     @Test("Rules are values")
@@ -84,9 +84,9 @@ struct PathRulesTests {
 
     @Test("Reduction of trees without samples")
     func reduceEmptyNodes() throws {
-        let structure = ImmutableSampleTree(children: [
-            "a": ImmutableSampleTree(),
-            "b": ImmutableSampleTree(),
+        let structure = SampleTree(children: [
+            "a": SampleTree(),
+            "b": SampleTree(),
         ])
         var rules = PathRules()
         rules.include(["a"], depth: nil)

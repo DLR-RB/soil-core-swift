@@ -237,7 +237,7 @@ struct ValueTests {
         #expect(sample.value(as: Priority.self) == .low)
         #expect(sample.value(as: String.self) == nil)
 
-        let tree = try ImmutableSampleTree(value: ["a", "b"] as Set<String>)
+        let tree = try SampleTree(value: ["a", "b"] as Set<String>)
         #expect(tree.currentValue(as: Set<String>.self) == ["a", "b"])
 
         let message = try Message.value(Priority.high, for: ["p"])

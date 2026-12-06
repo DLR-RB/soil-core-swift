@@ -81,7 +81,7 @@ extension HostedObservable: Receiver {
      - Note: This function is called automatically be the wrapped observable.
        It should not be called manually.
      */
-    public nonisolated func accept(_ tree: any SampleTree, for path: Path) -> any Request {
+    public nonisolated func accept(_ tree: SampleTree, for path: Path) -> any Request {
         connection.accept(tree, for: path)
     }
 }

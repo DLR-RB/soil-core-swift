@@ -28,7 +28,7 @@ public struct Message: Sendable {
      Usage:
      - Data message: The tree associated with the path
      */
-    public let data: any SampleTree
+    public let data: SampleTree
 
     /**
      A generic count or limit
@@ -99,7 +99,7 @@ public struct Message: Sendable {
         type: MessageType,
         path: Path,
         time: Timestamp? = nil,
-        data: any SampleTree = ImmutableSampleTree.empty,
+        data: SampleTree = SampleTree.empty,
         count: Int? = nil,
         depth: Int? = nil,
         end: Timestamp? = nil,
@@ -133,7 +133,7 @@ extension Message {
         .init(
             type: .data,
             path: path,
-            data: ImmutableSampleTree(value: value, timestamp: timestamp),
+            data: SampleTree(value: value, timestamp: timestamp),
             count: totalMessages,
             id: request)
     }
@@ -166,7 +166,7 @@ extension Message {
         .init(
             type: .data,
             path: path,
-            data: ImmutableSampleTree(samples: samples),
+            data: SampleTree(samples: samples),
             count: totalMessages,
             id: request)
     }
@@ -179,7 +179,7 @@ extension Message {
      - Parameter totalMessages: The total number of messages of the response
      - Note: The message type will be set to `data`
      */
-    public static func tree(_ tree: any SampleTree, for path: Path, inResponseTo request: Int? = nil, totalMessages: Int? = nil) -> Self {
+    public static func tree(_ tree: SampleTree, for path: Path, inResponseTo request: Int? = nil, totalMessages: Int? = nil) -> Self {
         .init(
             type: .data,
             path: path,

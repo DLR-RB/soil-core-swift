@@ -214,7 +214,7 @@ public struct PathRules: Sendable, Tree {
      - Parameter keepingEmptyNodes: Keep included nodes without samples, e.g. for trees containing only the structure of the data
      - Returns: The reduced tree, or `nil`, if no part of the tree remains
      */
-    public func reduce(_ tree: any SampleTree, at path: Path = [], keepingEmptyNodes: Bool = false) -> (any SampleTree)? {
+    public func reduce(_ tree: SampleTree, at path: Path = [], keepingEmptyNodes: Bool = false) -> SampleTree? {
         var didRemove = false
         return reduce(tree, at: path, keepingEmptyNodes: keepingEmptyNodes, didRemove: &didRemove)
     }
@@ -230,7 +230,7 @@ public struct PathRules: Sendable, Tree {
      - Parameter didRemove: Set to `true`, if any samples or nodes were removed
      - Returns: The reduced tree, or `nil`, if no part of the tree remains
      */
-    public func reduce(_ tree: any SampleTree, at path: Path = [], keepingEmptyNodes: Bool, didRemove: inout Bool) -> (any SampleTree)? {
+    public func reduce(_ tree: SampleTree, at path: Path = [], keepingEmptyNodes: Bool, didRemove: inout Bool) -> SampleTree? {
         chain(for: path).reduce(tree, keepingEmptyNodes: keepingEmptyNodes, didRemove: &didRemove)
     }
 
@@ -240,7 +240,7 @@ public struct PathRules: Sendable, Tree {
      - Parameter path: The path of the tree root
      - Returns: The paths of all nodes in the tree that are included, regardless of their samples
      */
-    public func includedNodes(in tree: any SampleTree, at path: Path = []) -> [Path] {
+    public func includedNodes(in tree: SampleTree, at path: Path = []) -> [Path] {
         var result: [Path] = []
         chain(for: path).collectIncludedNodes(in: tree, at: path, into: &result)
         return result
@@ -353,7 +353,7 @@ private struct RuleChain {
         RuleChain(nodes: nodes + [last.children[component] ?? .init()])
     }
 
-    func reduce(_ tree: any SampleTree, keepingEmptyNodes: Bool, didRemove: inout Bool) -> (any SampleTree)? {
+    func reduce(_ tree: SampleTree, keepingEmptyNodes: Bool, didRemove: inout Bool) -> SampleTree? {
         // Without rules below, the rules above may decide about the complete sub-tree
         if last.children.isEmpty {
             if includesFullSubtree {
@@ -369,7 +369,7 @@ private struct RuleChain {
                 return nil
             }
         }
-        var children: [PathComponent : any SampleTree] = [:]
+        var children: [PathComponent : SampleTree] = [:]
         for (component, child) in tree.children {
             if let reduced = self.child(component).reduce(child, keepingEmptyNodes: keepingEmptyNodes, didRemove: &didRemove) {
                 children[component] = reduced
@@ -385,10 +385,10 @@ private struct RuleChain {
         guard !children.isEmpty || !samples.isEmpty || (isIncluded && keepingEmptyNodes) else {
             return nil
         }
-        return ImmutableSampleTree(samples: samples, children: children)
+        return SampleTree(samples: samples, children: children)
     }
 
-    func collectIncludedNodes(in tree: any SampleTree, at path: Path, into result: inout [Path]) {
+    func collectIncludedNodes(in tree: SampleTree, at path: Path, into result: inout [Path]) {
         if isIncluded(depth: 0) {
             result.append(path)
         }

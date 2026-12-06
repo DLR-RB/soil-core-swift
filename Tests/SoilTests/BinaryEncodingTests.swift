@@ -29,9 +29,9 @@ struct BinaryMessageEncodingTests {
         try check(Message(type: .data, path: ["a"], time: Self.time, id: 5),
                   [0x12, 0x05] + Self.timeBytes + [0x01, 0x01, 0x61, 0x00])
         // Tree with children, sorted by name
-        try check(.tree(ImmutableSampleTree(children: [
-            "b": ImmutableSampleTree(value: .null),
-            "a": ImmutableSampleTree(value: .double(1)),
+        try check(.tree(SampleTree(children: [
+            "b": SampleTree(value: .null),
+            "a": SampleTree(value: .double(1)),
         ]), for: []), [0x00, 0x00, 0x20, 0x01, 0x61, 0x01, 0x02, 0x3F, 0xF0, 0, 0, 0, 0, 0, 0, 0x01, 0x62, 0x01, 0x00])
         // Request with all fields
         try check(.request(["s"], from: Self.time, to: Self.time, limit: 4, depth: 1, id: 7),
@@ -46,9 +46,9 @@ struct BinaryMessageEncodingTests {
     func specificationExamples() throws {
         try check(.value(.double(1.5), for: ["a"], at: Self.time),
                   [0x00, 0x01, 0x01, 0x61, 0x01, 0x82] + Self.timeBytes + [0x3F, 0xF8, 0, 0, 0, 0, 0, 0])
-        try check(.tree(ImmutableSampleTree(children: [
-            "a": ImmutableSampleTree(value: .integer(1)),
-            "b": ImmutableSampleTree(value: .null),
+        try check(.tree(SampleTree(children: [
+            "a": SampleTree(value: .integer(1)),
+            "b": SampleTree(value: .null),
         ]), for: []), [0x00, 0x00, 0x20, 0x01, 0x61, 0x01, 0x01, 0x02, 0x01, 0x62, 0x01, 0x00])
         try check(.request(["sensor"], depth: 2, id: 7), [0x34, 0x07, 0x02, 0x01, 0x06, 0x73, 0x65, 0x6E, 0x73, 0x6F, 0x72])
         #expect(try BinaryValueEncoding().encodeContent(of: .map(["a": .integer(123)])) == Data([0x01, 0x01, 0x61, 0x01, 0xF6, 0x01]))
@@ -59,8 +59,8 @@ struct BinaryMessageEncodingTests {
     @Test("Extended counts in tree nodes")
     func extendedCounts() throws {
         let samples = (0..<15).map { Sample(value: .integer($0)) }
-        let children = Dictionary(uniqueKeysWithValues: (0..<20).map { ("\($0)", ImmutableSampleTree() as any SampleTree) })
-        let message = Message.tree(ImmutableSampleTree(samples: samples, children: children), for: [])
+        let children = Dictionary(uniqueKeysWithValues: (0..<20).map { ("\($0)", SampleTree() as SampleTree) })
+        let message = Message.tree(SampleTree(samples: samples, children: children), for: [])
         let encoded = try encoding.encode(message)
         #expect(Array(encoded.prefix(5)) == [0x00, 0x00, 0xFF, 20, 15])
         #expect(try encoding.decode(encoded) == message)
@@ -69,17 +69,17 @@ struct BinaryMessageEncodingTests {
     @Test("Round trip")
     func roundTrip() throws {
         let messages: [Message] = [
-            Message(type: .data, path: ["room", "light"], data: ImmutableSampleTree(value: .double(0.75), timestamp: Self.time), id: 4),
-            Message(type: .data, path: ["a"], time: Self.time, data: ImmutableSampleTree(samples: [
+            Message(type: .data, path: ["room", "light"], data: SampleTree(value: .double(0.75), timestamp: Self.time), id: 4),
+            Message(type: .data, path: ["a"], time: Self.time, data: SampleTree(samples: [
                 Sample(value: .integer(1), timestamp: Self.time),
                 Sample(value: .data(Data([1, 2, 3])), timestamp: Self.time.addingTimeInterval(1)),
                 Sample(value: .double(.infinity)),
             ], children: [
-                "b": ImmutableSampleTree(value: .list([.string("x"), .map(["k": .integer(2)])]), timestamp: Self.time, children: [
-                    "ü": ImmutableSampleTree(value: .path(["a", "b"])),
+                "b": SampleTree(value: .list([.string("x"), .map(["k": .integer(2)])]), timestamp: Self.time, children: [
+                    "ü": SampleTree(value: .path(["a", "b"])),
                 ]),
             ]), count: 2),
-            Message(type: .data, path: [], data: ImmutableSampleTree(value: .integer(.min))),
+            Message(type: .data, path: [], data: SampleTree(value: .integer(.min))),
             Message(type: .request, path: ["sensor"], depth: Int.max, id: -1),
         ] + JsonEncodingBenchmarkTests.messages
         for message in messages {
@@ -105,7 +105,7 @@ struct BinaryMessageEncodingTests {
 
     @Test("Data is only encoded in data messages")
     func dataOnlyInDataMessages() throws {
-        let message = Message(type: .subscriptionInclusion, path: ["a"], data: ImmutableSampleTree(value: .integer(1)))
+        let message = Message(type: .subscriptionInclusion, path: ["a"], data: SampleTree(value: .integer(1)))
         #expect(try encoding.encode(message) == Data([0x60, 0x01, 0x01, 0x61]))
     }
 

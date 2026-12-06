@@ -132,13 +132,13 @@ public final class FileStorage: SynchronousStorage, @unchecked Sendable {
 
     // MARK: Provider
 
-    public func tree(for path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> any SampleTree {
+    public func tree(for path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> SampleTree {
         lock.withLock {
             do {
                 return tree(at: try url(for: path), from: start, to: end, depth: depth, limit: limitPerNode)
             } catch {
                 logger.error("Failed to read tree at \(path): \(error)")
-                return ImmutableSampleTree()
+                return SampleTree()
             }
         }
     }
@@ -146,7 +146,7 @@ public final class FileStorage: SynchronousStorage, @unchecked Sendable {
     // MARK: Receiver
 
     @discardableResult
-    public func accept(_ tree: any SampleTree, for path: Path) -> any Request {
+    public func accept(_ tree: SampleTree, for path: Path) -> any Request {
         lock.withLock {
             do {
                 save(tree, at: try url(for: path))
@@ -180,17 +180,17 @@ public final class FileStorage: SynchronousStorage, @unchecked Sendable {
      Read the tree of a node directory.
      - Returns: The samples of the node, and of the children up to the given depth
      */
-    private func tree(at nodeURL: URL, from start: Timestamp?, to end: Timestamp?, depth: Int?, limit: Int?) -> any SampleTree {
+    private func tree(at nodeURL: URL, from start: Timestamp?, to end: Timestamp?, depth: Int?, limit: Int?) -> SampleTree {
         let samples = samples(at: nodeURL, from: start, to: end, limit: limit)
         if let depth, depth <= 0 {
-            return ImmutableSampleTree(samples: samples)
+            return SampleTree(samples: samples)
         }
         let childDepth = depth.map { $0 - 1 }
-        var children: [PathComponent: any SampleTree] = [:]
+        var children: [PathComponent: SampleTree] = [:]
         for (name, childURL) in childDirectories(of: nodeURL) {
             children[name] = tree(at: childURL, from: start, to: end, depth: childDepth, limit: limit)
         }
-        return ImmutableSampleTree(samples: samples, children: children)
+        return SampleTree(samples: samples, children: children)
     }
 
     /**
@@ -289,7 +289,7 @@ public final class FileStorage: SynchronousStorage, @unchecked Sendable {
     /**
      Save a tree at a node, and recurse into the children of the tree.
      */
-    private func save(_ tree: any SampleTree, at nodeURL: URL) {
+    private func save(_ tree: SampleTree, at nodeURL: URL) {
         save(tree.samples, at: nodeURL)
         for (name, child) in tree.children {
             do {

@@ -360,20 +360,20 @@ struct PathRulesMatchingTests {
 
     // MARK: Reduction
 
-    private func sampleTree() -> ImmutableSampleTree {
-        ImmutableSampleTree(
+    private func sampleTree() -> SampleTree {
+        SampleTree(
             value: .string("a"),
             children: [
-                "b": ImmutableSampleTree(
+                "b": SampleTree(
                     value: .string("b"),
                     children: [
-                        "c": ImmutableSampleTree(
+                        "c": SampleTree(
                             value: .string("c"),
                             children: [
-                                "d": ImmutableSampleTree(value: .string("d"))
+                                "d": SampleTree(value: .string("d"))
                             ])
                     ]),
-                "x": ImmutableSampleTree(value: .string("x"))
+                "x": SampleTree(value: .string("x"))
             ])
     }
 
@@ -448,7 +448,7 @@ struct PathRulesMatchingTests {
 
         let reduced = tree.reduce(sampleTree(), at: ["a"])
 
-        func check(_ node: (any SampleTree)?, original: any SampleTree, path: Path) {
+        func check(_ node: SampleTree?, original: SampleTree, path: Path) {
             let hasSamples = !(node?.samples.isEmpty ?? true)
             #expect(hasSamples == tree.isIncluded(path), "Mismatch at \(path)")
             for (name, child) in original.children {

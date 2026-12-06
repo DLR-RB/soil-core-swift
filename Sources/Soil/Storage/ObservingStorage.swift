@@ -16,7 +16,7 @@ public actor ObservingStorage: ObservableStorage {
         self.storage = storage
     }
 
-    private func receiveInternal(_ tree: any SampleTree, for path: Path) async {
+    private func receiveInternal(_ tree: SampleTree, for path: Path) async {
         guard !tree.isEmpty else {
             return
         }
@@ -122,7 +122,7 @@ extension ObservingStorage: Observable {
      - Parameter path: The path of the tree in relation to the subscription tree
      - Returns: The reduced tree, if any inclusion rules match, otherwise `null`
      */
-    public func reduce(_ tree: any SampleTree, at path: Path) -> (any SampleTree)? {
+    public func reduce(_ tree: SampleTree, at path: Path) -> SampleTree? {
         subscriptions.reduce(tree, at: path)
     }
 }
@@ -135,7 +135,7 @@ extension ObservingStorage: Storage {
      - Parameter path: The path associated with the samples
      */
     @discardableResult
-    public nonisolated func accept(_ tree: any SampleTree, for path: Path) -> any Request {
+    public nonisolated func accept(_ tree: SampleTree, for path: Path) -> any Request {
         AsyncRequest {
             await self.receiveInternal(tree, for: path)
         }

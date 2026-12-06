@@ -28,7 +28,7 @@ public protocol Receiver: Sendable {
        To wait until the receive is completed, await the returned request.
      */
     @discardableResult
-    func accept(_ tree: any SampleTree, for path: Path) -> any Request
+    func accept(_ tree: SampleTree, for path: Path) -> any Request
 }
 
 extension Receiver {
@@ -39,7 +39,7 @@ extension Receiver {
      - Returns: A request to wait for completion.
      */
     @discardableResult
-    public func accept(_ tree: any SampleTree) -> any Request {
+    public func accept(_ tree: SampleTree) -> any Request {
         accept(tree, for: [])
     }
 
@@ -104,7 +104,7 @@ extension Receiver {
      */
     @discardableResult
     public func accept(_ samples: [Sample], for path: Path = []) -> any Request {
-        let tree = ImmutableSampleTree(samples: samples)
+        let tree = SampleTree(samples: samples)
         return accept(tree, for: path)
     }
 }
