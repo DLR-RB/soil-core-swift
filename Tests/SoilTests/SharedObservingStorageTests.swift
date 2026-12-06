@@ -146,14 +146,14 @@ private actor RecordingReceiver: Receiver {
         self.gate = gate
     }
 
-    nonisolated func accept(_ tree: any SampleTree, for path: Path) -> any Request {
+    nonisolated func accept(_ tree: SampleTree, for path: Path) -> any Request {
         AsyncRequest {
             await self.gate?.wait()
             await self.record(tree, for: path)
         }
     }
 
-    private func record(_ tree: any SampleTree, for path: Path) {
+    private func record(_ tree: SampleTree, for path: Path) {
         received.append((path, tree.samples.first?.value))
     }
 

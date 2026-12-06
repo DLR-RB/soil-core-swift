@@ -24,7 +24,7 @@ final class DataRequest {
 
      - Note: The tree is constructed for the root path
      */
-    private let tree: MutableSampleTree = .init()
+    private var tree = SampleTree()
 
     /// The continuation to execute when the request is completed or timed out
     let continuation: CheckedContinuation<SampleTree, Never>
@@ -65,7 +65,7 @@ final class DataRequest {
         timeout.cancel()
         // Here we need get the tree for the correct path,
         // not the tree at the root
-        let tree = self.tree.existingNode(for: path)?.tree ?? ImmutableSampleTree()
+        let tree = self.tree.existingNode(for: path) ?? SampleTree()
         continuation.resume(returning: tree)
     }
 
@@ -126,13 +126,13 @@ final class DataRequest {
      - Parameter depth: The number of levels to keep below the root of the tree, `nil` for all levels
      - Returns: The tree with only the requested samples and nodes
      */
-    private func requestedPart(of tree: any SampleTree, depth: Int?) -> any SampleTree {
+    private func requestedPart(of tree: SampleTree, depth: Int?) -> SampleTree {
         let samples = tree.samples.filter { isRequested($0.timestamp) }
         if let depth, depth <= 0 {
-            return ImmutableSampleTree(samples: samples)
+            return SampleTree(samples: samples)
         }
         let childDepth = depth.map { $0 - 1 }
-        return ImmutableSampleTree(
+        return SampleTree(
             samples: samples,
             children: tree.children.mapValues { requestedPart(of: $0, depth: childDepth) })
     }

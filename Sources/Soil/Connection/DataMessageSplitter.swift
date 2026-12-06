@@ -67,7 +67,7 @@ private final class MessageSequence {
     /**
      Add all samples of a tree to the message list
      */
-    private func add(tree: any SampleTree, path: Path) {
+    private func add(tree: SampleTree, path: Path) {
         for sample in tree.samples {
             add(path: path, value: sample.value, time: sample.timestamp)
         }

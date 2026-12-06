@@ -23,16 +23,16 @@ private actor TestMessageReceiver: MessageReceiver {
 }
 
 /// A tree with samples on several levels
-private let testTree = ImmutableSampleTree(
+private let testTree = SampleTree(
     samples: [.init(value: .string("a"), timeIntervalSince1970: 1)],
     children: [
-        "b" : ImmutableSampleTree(
+        "b" : SampleTree(
             samples: [.init(value: .string("b"), timeIntervalSince1970: 2)],
             children: [
-                "c" : ImmutableSampleTree(value: .string("c"), timestamp: .init(timeIntervalSince1970: 3))
+                "c" : SampleTree(value: .string("c"), timestamp: .init(timeIntervalSince1970: 3))
             ]
         ),
-        "d" : ImmutableSampleTree(value: .string("d"), timestamp: .init(timeIntervalSince1970: 4))
+        "d" : SampleTree(value: .string("d"), timestamp: .init(timeIntervalSince1970: 4))
     ]
 )
 
@@ -88,7 +88,7 @@ struct MessageSplitterTests {
 
         // Send the samples of the root, the tree at B (including C), and D
         let path: Path = ["xyz"]
-        await splitter.send(message: .tree(ImmutableSampleTree(samples: testTree.samples), for: path, inResponseTo: 123, totalMessages: 3)).wait()
+        await splitter.send(message: .tree(SampleTree(samples: testTree.samples), for: path, inResponseTo: 123, totalMessages: 3)).wait()
         await splitter.send(message: .tree(testTree.children["b"]!, for: path + ["b"], inResponseTo: 123, totalMessages: 3)).wait()
         #expect(await receiver.getCount() == 0, "Messages are only sent once the response is complete")
         await splitter.send(message: .tree(testTree.children["d"]!, for: path + ["d"], inResponseTo: 123, totalMessages: 3)).wait()

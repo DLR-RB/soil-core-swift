@@ -8,20 +8,20 @@ struct TreeReductionTests {
 
     @Test("Root: Include all")
     func rootIncludeFullTree() throws {
-        let original = ImmutableSampleTree(
+        let original = SampleTree(
             samples: [Sample(value: Value.string("root"))],
             children: [
-                "a" : ImmutableSampleTree(
+                "a" : SampleTree(
                     samples: [Sample(value: Value.string("a"))],
                     children: [
-                        "c" : ImmutableSampleTree(
+                        "c" : SampleTree(
                             samples: [Sample(value: Value.string("c"))]
                         )
                     ]),
-                "b" : ImmutableSampleTree(
+                "b" : SampleTree(
                     samples: [Sample(value: Value.string("b"))],
                     children: [
-                        "d" : ImmutableSampleTree(
+                        "d" : SampleTree(
                             samples: [Sample(value: Value.string("d"))]
                         )
                     ]
@@ -29,8 +29,8 @@ struct TreeReductionTests {
             ]
         )
 
-        let rootSubscriptions = SubscriptionTree()
-        rootSubscriptions.include(depth: nil)
+        var rootSubscriptions = PathRules()
+        rootSubscriptions.include([], depth: nil)
 
         let reduced = try #require(rootSubscriptions.reduce(original))
         #expect(reduced.samples.count == 1)
@@ -55,20 +55,20 @@ struct TreeReductionTests {
 
     @Test("Root: Include 0")
     func rootIncludeOnlyRoot() throws {
-        let original = ImmutableSampleTree(
+        let original = SampleTree(
             samples: [Sample(value: Value.string("root"))],
             children: [
-                "a" : ImmutableSampleTree(
+                "a" : SampleTree(
                     samples: [Sample(value: Value.string("a"))],
                     children: [
-                        "c" : ImmutableSampleTree(
+                        "c" : SampleTree(
                             samples: [Sample(value: Value.string("c"))]
                         )
                     ]),
-                "b" : ImmutableSampleTree(
+                "b" : SampleTree(
                     samples: [Sample(value: Value.string("b"))],
                     children: [
-                        "d" : ImmutableSampleTree(
+                        "d" : SampleTree(
                             samples: [Sample(value: Value.string("d"))]
                         )
                     ]
@@ -76,8 +76,8 @@ struct TreeReductionTests {
             ]
         )
 
-        let rootSubscriptions = SubscriptionTree()
-        rootSubscriptions.include(depth: 0)
+        var rootSubscriptions = PathRules()
+        rootSubscriptions.include([], depth: 0)
 
         let reduced = try #require(rootSubscriptions.reduce(original))
         #expect(reduced.samples.count == 1)
@@ -86,20 +86,20 @@ struct TreeReductionTests {
 
     @Test("Root: Exclude root, include rest")
     func rootExcludeRootKeepRest() throws {
-        let original = ImmutableSampleTree(
+        let original = SampleTree(
             samples: [Sample(value: Value.string("root"))],
             children: [
-                "a" : ImmutableSampleTree(
+                "a" : SampleTree(
                     samples: [Sample(value: Value.string("a"))],
                     children: [
-                        "c" : ImmutableSampleTree(
+                        "c" : SampleTree(
                             samples: [Sample(value: Value.string("c"))]
                         )
                     ]),
-                "b" : ImmutableSampleTree(
+                "b" : SampleTree(
                     samples: [Sample(value: Value.string("b"))],
                     children: [
-                        "d" : ImmutableSampleTree(
+                        "d" : SampleTree(
                             samples: [Sample(value: Value.string("d"))]
                         )
                     ]
@@ -107,9 +107,9 @@ struct TreeReductionTests {
             ]
         )
 
-        let rootSubscriptions = SubscriptionTree()
-        rootSubscriptions.include(depth: nil)
-        rootSubscriptions.exclude(depth: 0)
+        var rootSubscriptions = PathRules()
+        rootSubscriptions.include([], depth: nil)
+        rootSubscriptions.exclude([], depth: 0)
 
         let reduced = try #require(rootSubscriptions.reduce(original))
         #expect(reduced.samples.count == 0)
@@ -134,20 +134,20 @@ struct TreeReductionTests {
 
     @Test("Root: Exclude in child")
     func rootExcludeInChild() throws {
-        let original = ImmutableSampleTree(
+        let original = SampleTree(
             samples: [Sample(value: Value.string("root"))],
             children: [
-                "a" : ImmutableSampleTree(
+                "a" : SampleTree(
                     samples: [Sample(value: Value.string("a"))],
                     children: [
-                        "c" : ImmutableSampleTree(
+                        "c" : SampleTree(
                             samples: [Sample(value: Value.string("c"))]
                         )
                     ]),
-                "b" : ImmutableSampleTree(
+                "b" : SampleTree(
                     samples: [Sample(value: Value.string("b"))],
                     children: [
-                        "d" : ImmutableSampleTree(
+                        "d" : SampleTree(
                             samples: [Sample(value: Value.string("d"))]
                         )
                     ]
@@ -155,11 +155,10 @@ struct TreeReductionTests {
             ]
         )
 
-        let rootSubscriptions = SubscriptionTree()
-        rootSubscriptions.include(depth: nil)
+        var rootSubscriptions = PathRules()
+        rootSubscriptions.include([], depth: nil)
 
-        let aSubscriptions = rootSubscriptions.createChild(named: "a")
-        aSubscriptions.exclude(depth: nil)
+        rootSubscriptions.exclude(["a"], depth: nil)
 
         let reduced = try #require(rootSubscriptions.reduce(original))
         #expect(reduced.samples.count == 1)
@@ -178,20 +177,20 @@ struct TreeReductionTests {
 
     @Test("Root: Exclude only child, keep sub")
     func rootExcludeInChildKeepSub() throws {
-        let original = ImmutableSampleTree(
+        let original = SampleTree(
             samples: [Sample(value: Value.string("root"))],
             children: [
-                "a" : ImmutableSampleTree(
+                "a" : SampleTree(
                     samples: [Sample(value: Value.string("a"))],
                     children: [
-                        "c" : ImmutableSampleTree(
+                        "c" : SampleTree(
                             samples: [Sample(value: Value.string("c"))]
                         )
                     ]),
-                "b" : ImmutableSampleTree(
+                "b" : SampleTree(
                     samples: [Sample(value: Value.string("b"))],
                     children: [
-                        "d" : ImmutableSampleTree(
+                        "d" : SampleTree(
                             samples: [Sample(value: Value.string("d"))]
                         )
                     ]
@@ -199,11 +198,10 @@ struct TreeReductionTests {
             ]
         )
 
-        let rootSubscriptions = SubscriptionTree()
-        rootSubscriptions.include(depth: nil)
+        var rootSubscriptions = PathRules()
+        rootSubscriptions.include([], depth: nil)
 
-        let aSubscriptions = rootSubscriptions.createChild(named: "a")
-        aSubscriptions.exclude(depth: 0)
+        rootSubscriptions.exclude(["a"], depth: 0)
 
         let reduced = try #require(rootSubscriptions.reduce(original))
         #expect(reduced.samples.count == 1)

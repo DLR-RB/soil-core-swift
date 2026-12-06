@@ -17,9 +17,9 @@ import Foundation
  ```swift
  final class MyStorage: SynchronousStorage {
 
-     func tree(for path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> any SampleTree { ... }
+     func tree(for path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> SampleTree { ... }
 
-     func accept(_ tree: any SampleTree, for path: Path) -> any Request { ...; return CompletedRequest() }
+     func accept(_ tree: SampleTree, for path: Path) -> any Request { ...; return CompletedRequest() }
 
      func delete(path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> any Request { ...; return CompletedRequest() }
  }
@@ -48,7 +48,7 @@ public protocol SynchronousStorage: Storage {
      - Parameter limitPerNode: The maximum number of values to return for each node of the tree (`nil` for no limit)
      - Returns: The tree with the given depth, limited to the maximum count per node, for the requested interval.
      */
-    func tree(for path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> any SampleTree
+    func tree(for path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) -> SampleTree
 }
 
 extension SynchronousStorage {

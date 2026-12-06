@@ -138,7 +138,7 @@ extension RemoteStorage: Storage {
        The data does not actually need to be stored when the function returns, and should return as fast as possible.
      */
     @discardableResult
-    public nonisolated func accept(_ tree: any SampleTree, for path: Path) -> any Request {
+    public nonisolated func accept(_ tree: SampleTree, for path: Path) -> any Request {
         connection.accept(tree, for: path)
     }
 

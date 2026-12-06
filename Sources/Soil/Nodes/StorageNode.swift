@@ -71,7 +71,7 @@ extension StorageNode: Receiver {
        To wait until the receive is completed, await the returned request.
      */
     @discardableResult
-    public func accept(_ tree: any SampleTree, for path: Path) -> any Request {
+    public func accept(_ tree: SampleTree, for path: Path) -> any Request {
         storage.accept(tree, for: self.path + path)
     }
 }

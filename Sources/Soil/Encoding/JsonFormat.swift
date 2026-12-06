@@ -237,7 +237,7 @@ extension JsonCoding {
      Write the fields of a sample tree into the current object.
      - Parameter canUseRootContainer: Indicates if a single sample can be encoded directly in the current object
      */
-    private static func write(_ tree: any SampleTree, to writer: inout JsonWriter, first: inout Bool, canUseRootContainer: Bool = true) throws {
+    private static func write(_ tree: SampleTree, to writer: inout JsonWriter, first: inout Bool, canUseRootContainer: Bool = true) throws {
         let samples = tree.samples
         switch samples.count {
             case 0: break
@@ -402,7 +402,7 @@ extension JsonCoding {
         var valueIsUntyped = false
         var type: Format.Tag?
         var samples: [Sample] = []
-        var children: [PathComponent : any SampleTree] = [:]
+        var children: [PathComponent : SampleTree] = [:]
         var count: Int?
         var depth: Int?
         var time: Double?
@@ -425,21 +425,21 @@ extension JsonCoding {
             path: fields.path ?? [],
             // In data messages, the `time` belongs to the top-level sample, if present
             time: isData && fields.hasSample ? nil : fields.time.map(Timestamp.init(roundingSecondsSince1970:)),
-            data: isData ? try tree(from: fields, reader: reader) : ImmutableSampleTree.empty,
+            data: isData ? try tree(from: fields, reader: reader) : SampleTree.empty,
             count: fields.count,
             depth: fields.depth,
             end: fields.end.map(Timestamp.init(roundingSecondsSince1970:)),
             id: fields.id)
     }
 
-    private static func tree(from fields: Fields, reader: JsonReader) throws -> ImmutableSampleTree {
+    private static func tree(from fields: Fields, reader: JsonReader) throws -> SampleTree {
         guard fields.hasSample else {
-            return ImmutableSampleTree(samples: fields.samples.sorted(), children: fields.children)
+            return SampleTree(samples: fields.samples.sorted(), children: fields.children)
         }
         // The `value` is the first sample of the node, so that an entry of `samples` with the same timestamp replaces it.
         // The sort is stable, so the order of samples with equal timestamps is kept.
         let sample = try sample(from: fields, reader: reader)
-        return ImmutableSampleTree(samples: ([sample] + fields.samples).sorted(), children: fields.children)
+        return SampleTree(samples: ([sample] + fields.samples).sorted(), children: fields.children)
     }
 
     /**
@@ -556,8 +556,8 @@ extension JsonCoding {
         return samples
     }
 
-    private static func readChildren(from reader: inout JsonReader) throws -> [PathComponent : any SampleTree] {
-        var children: [PathComponent : any SampleTree] = [:]
+    private static func readChildren(from reader: inout JsonReader) throws -> [PathComponent : SampleTree] {
+        var children: [PathComponent : SampleTree] = [:]
         try reader.beginObject()
         var first = true
         while let name = try reader.nextKey(first: &first) {

@@ -16,18 +16,18 @@ struct JsonEncodingBenchmarkTests {
     static let messages: [Message] = {
         let time = Timestamp(timeIntervalSince1970: 1_700_000_000.125)
         return [
-            Message(type: .data, path: ["a", "b"], data: ImmutableSampleTree(value: .double(3.14), timestamp: time)),
-            Message(type: .data, path: ["sensor", "temperature"], data: ImmutableSampleTree(value: .integer(21), timestamp: time)),
-            Message(type: .data, path: ["device", "name"], data: ImmutableSampleTree(value: .string("Living room \"lamp\""), timestamp: time)),
-            Message(type: .data, path: ["blob"], data: ImmutableSampleTree(value: .data(Data(repeating: 0xAB, count: 32)), timestamp: time)),
-            Message(type: .data, path: ["history"], data: ImmutableSampleTree(samples: (0..<10).map {
+            Message(type: .data, path: ["a", "b"], data: SampleTree(value: .double(3.14), timestamp: time)),
+            Message(type: .data, path: ["sensor", "temperature"], data: SampleTree(value: .integer(21), timestamp: time)),
+            Message(type: .data, path: ["device", "name"], data: SampleTree(value: .string("Living room \"lamp\""), timestamp: time)),
+            Message(type: .data, path: ["blob"], data: SampleTree(value: .data(Data(repeating: 0xAB, count: 32)), timestamp: time)),
+            Message(type: .data, path: ["history"], data: SampleTree(samples: (0..<10).map {
                 Sample(value: .double(Double($0) * 0.5), timestamp: time.addingTimeInterval(Double($0)))
             }, children: [:]), count: 10, id: 42),
-            Message(type: .data, path: ["room"], data: ImmutableSampleTree(samples: [], children: [
-                "light": ImmutableSampleTree(value: .list([.integer(1), .double(2.5), .string("x"), .null]), timestamp: time),
-                "state": ImmutableSampleTree(value: .map(["on": .integer(1), "level": .double(0.75)]), timestamp: time),
-                "meta": ImmutableSampleTree(samples: [], children: [
-                    "id": ImmutableSampleTree(value: .string("abc"), timestamp: time)
+            Message(type: .data, path: ["room"], data: SampleTree(samples: [], children: [
+                "light": SampleTree(value: .list([.integer(1), .double(2.5), .string("x"), .null]), timestamp: time),
+                "state": SampleTree(value: .map(["on": .integer(1), "level": .double(0.75)]), timestamp: time),
+                "meta": SampleTree(samples: [], children: [
+                    "id": SampleTree(value: .string("abc"), timestamp: time)
                 ])
             ])),
             Message(type: .request, path: ["sensor"], time: time, depth: 2, end: time.addingTimeInterval(60), id: 7),

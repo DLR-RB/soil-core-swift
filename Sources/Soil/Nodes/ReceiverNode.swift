@@ -15,7 +15,7 @@ public protocol ReceiverNode: Sendable {
        To wait until the receive is completed, await the returned request.
      */
     @discardableResult
-    func accept(_ tree: any SampleTree) -> any Request
+    func accept(_ tree: SampleTree) -> any Request
 }
 
 
@@ -77,6 +77,6 @@ extension ReceiverNode {
      */
     @discardableResult
     func accept(_ samples: [Sample]) -> any Request {
-        accept(ImmutableSampleTree(samples: samples))
+        accept(SampleTree(samples: samples))
     }
 }

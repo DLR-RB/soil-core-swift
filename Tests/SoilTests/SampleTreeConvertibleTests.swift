@@ -28,11 +28,11 @@ struct SampleTreeConvertibleTests {
     @Test("Values are stored at the root")
     func values() throws {
         let tree = try Mode.active.sampleTree
-        let expected = ImmutableSampleTree(value: "active")
+        let expected = SampleTree(value: "active")
         #expect(tree.isEqual(to: expected))
         #expect(Mode(sampleTree: tree) == .active)
-        #expect(Mode(sampleTree: ImmutableSampleTree(value: "other")) == nil)
-        #expect(Mode(sampleTree: ImmutableSampleTree()) == nil)
+        #expect(Mode(sampleTree: SampleTree(value: "other")) == nil)
+        #expect(Mode(sampleTree: SampleTree()) == nil)
     }
 
     @Test("Codable types are expanded into child nodes")

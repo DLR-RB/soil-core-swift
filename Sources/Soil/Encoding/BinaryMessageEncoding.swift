@@ -168,7 +168,7 @@ extension BinaryWriter {
         write(value)
     }
 
-    private mutating func write(_ tree: any SampleTree) throws {
+    private mutating func write(_ tree: SampleTree) throws {
         let samples = tree.samples
         let children = tree.children
         let childCount = UInt8(min(children.count, Int(extendedTreeCount)))
@@ -219,7 +219,7 @@ extension BinaryReader {
         let time = header & HeaderFlag.time != 0 ? try readTimestamp() : nil
         let end = header & HeaderFlag.end != 0 ? try readTimestamp() : nil
         let path = try readPath()
-        let data = type == .data ? try readTree() : ImmutableSampleTree.empty
+        let data = type == .data ? try readTree() : SampleTree.empty
         return Message(type: type, path: path, time: time, data: data, count: count, depth: depth, end: end, id: id)
     }
 
@@ -236,7 +236,7 @@ extension BinaryReader {
         return Timestamp(roundingSecondsSince1970: value)
     }
 
-    private mutating func readTree() throws -> ImmutableSampleTree {
+    private mutating func readTree() throws -> SampleTree {
         try enterNested()
         let header = try readByte()
         var childCount = Int(header >> 4)
@@ -252,7 +252,7 @@ extension BinaryReader {
         for _ in 0..<sampleCount {
             samples.append(try readSample())
         }
-        var children: [PathComponent : any SampleTree] = [:]
+        var children: [PathComponent : SampleTree] = [:]
         children.reserveCapacity(childCount)
         for _ in 0..<childCount {
             // If a name appears multiple times, then the last child is used
@@ -260,7 +260,7 @@ extension BinaryReader {
             children[name] = try readTree()
         }
         leaveNested()
-        return ImmutableSampleTree(samples: samples, children: children)
+        return SampleTree(samples: samples, children: children)
     }
 
     private mutating func readSample() throws -> Sample {

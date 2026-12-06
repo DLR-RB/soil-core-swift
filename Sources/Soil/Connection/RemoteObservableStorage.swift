@@ -139,7 +139,7 @@ extension RemoteObservableStorage: Observable {
      - Parameter path: The path of the tree in relation to the subscription tree
      - Returns: The reduced tree, if any inclusion rules match, otherwise `null`
      */
-    public func reduce(_ tree: any SampleTree, at path: Path) async -> (any SampleTree)? {
+    public func reduce(_ tree: SampleTree, at path: Path) async -> SampleTree? {
         await observable.reduce(tree, at: path)
     }
 }
@@ -162,7 +162,7 @@ extension RemoteObservableStorage: Storage {
        The data does not actually need to be stored when the function returns, and should return as fast as possible.
      */
     @discardableResult
-    public nonisolated func accept(_ tree: any SampleTree, for path: Path) -> any Request {
+    public nonisolated func accept(_ tree: SampleTree, for path: Path) -> any Request {
         storage.accept(tree, for: path)
     }
 

@@ -71,7 +71,7 @@ public actor SharedObservingStorage {
      - Parameter tree: The tree to store
      - Parameter path: The path of the tree
      */
-    private func store(_ tree: any SampleTree, for path: Path) async {
+    private func store(_ tree: SampleTree, for path: Path) async {
         guard !tree.isEmpty else {
             return
         }
@@ -101,7 +101,7 @@ extension SharedObservingStorage {
 
         /// The data queued for delivery to the receiver
         private struct Delivery: Sendable {
-            let tree: any SampleTree
+            let tree: SampleTree
             let path: Path
         }
 
@@ -148,7 +148,7 @@ extension SharedObservingStorage {
          - Parameter tree: The tree to distribute
          - Parameter path: The path of the tree
          */
-        fileprivate func enqueue(_ tree: any SampleTree, for path: Path) {
+        fileprivate func enqueue(_ tree: SampleTree, for path: Path) {
             deliveries.yield(Delivery(tree: tree, path: path))
         }
 
@@ -164,13 +164,13 @@ extension SharedObservingStorage {
          - Returns: A request to wait until the data is stored
          */
         @discardableResult
-        public func accept(_ tree: any SampleTree, for path: Path) -> any Request {
+        public func accept(_ tree: SampleTree, for path: Path) -> any Request {
             AsyncRequest { [shared] in
                 await shared.store(tree, for: path)
             }
         }
 
-        public func tree(for path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) async -> any SampleTree {
+        public func tree(for path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) async -> SampleTree {
             await shared.storage.tree(for: path, from: start, to: end, depth: depth, limitPerNode: limitPerNode)
         }
 
@@ -209,7 +209,7 @@ extension SharedObservingStorage {
             await subscriptions.isSubscribed(to: path)
         }
 
-        public func reduce(_ tree: any SampleTree, at path: Path) async -> (any SampleTree)? {
+        public func reduce(_ tree: SampleTree, at path: Path) async -> SampleTree? {
             await subscriptions.reduce(tree, at: path)
         }
     }

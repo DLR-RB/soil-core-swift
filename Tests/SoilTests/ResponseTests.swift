@@ -9,13 +9,13 @@ private final class CollectingReceiver: Receiver, @unchecked Sendable {
 
     private let lock = NSLock()
 
-    private var _received: [(tree: any SampleTree, path: Path)] = []
+    private var _received: [(tree: SampleTree, path: Path)] = []
 
-    var received: [(tree: any SampleTree, path: Path)] {
+    var received: [(tree: SampleTree, path: Path)] {
         lock.withLock { _received }
     }
 
-    func accept(_ tree: any SampleTree, for path: Path) -> any Request {
+    func accept(_ tree: SampleTree, for path: Path) -> any Request {
         lock.withLock { _received.append((tree, path)) }
         return CompletedRequest()
     }

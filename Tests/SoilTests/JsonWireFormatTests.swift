@@ -10,16 +10,16 @@ struct JsonWireFormatTests {
     /// Messages with their encoding in the standard and compact format, as produced by the previous `Codable` implementation
     static let fixtures: [(message: Message, standard: String, compact: String)] = [
         (
-            Message(type: .data, path: ["room", "light"], data: ImmutableSampleTree(value: .double(0.75), timestamp: time), id: 4),
+            Message(type: .data, path: ["room", "light"], data: SampleTree(value: .double(0.75), timestamp: time), id: 4),
             #"{"id":4,"value":0.75,"path":["room","light"],"time":1700000000.125}"#,
             #"{"i":4,"p":["room","light"],"t":1700000000.125,"v":0.75}"#
         ),
         (
-            Message(type: .data, path: ["a"], data: ImmutableSampleTree(samples: [
+            Message(type: .data, path: ["a"], data: SampleTree(samples: [
                 Sample(value: .integer(1), timestamp: time),
                 Sample(value: .data(Data([1, 2, 3])), timestamp: time.addingTimeInterval(1)),
             ], children: [
-                "b": ImmutableSampleTree(value: .list([.string("x"), .map(["k": .integer(2)])]), timestamp: time),
+                "b": SampleTree(value: .list([.string("x"), .map(["k": .integer(2)])]), timestamp: time),
             ]), count: 2),
             #"{"path":["a"],"count":2,"samples":[{"type":"integer","time":1700000000.125,"value":1},{"type":"data","time":1700000001.125,"value":"AQID"}],"children":{"b":{"type":"list","value":["string","x","map",["k","integer",2]],"time":1700000000.125}}}"#,
             #"{"p":["a"],"s":[{"h":1,"v":1,"t":1700000000.125},{"h":4,"v":"AQID","t":1700000001.125}],"n":{"b":{"t":1700000000.125,"h":6,"v":[3,"x",7,["k",1,2]]}},"c":2}"#
@@ -30,10 +30,10 @@ struct JsonWireFormatTests {
             #"{"d":2,"p":["sensor"],"i":7,"t":1700000000.125,"e":1700000060.125,"m":1}"#
         ),
         (
-            Message(type: .data, path: ["link"], data: ImmutableSampleTree(samples: [
+            Message(type: .data, path: ["link"], data: SampleTree(samples: [
                 Sample(value: .path(["room", "light"]), timestamp: nil),
             ], children: [
-                "list": ImmutableSampleTree(value: .list([.path(["a", "b"]), .path([])])),
+                "list": SampleTree(value: .list([.path(["a", "b"]), .path([])])),
             ])),
             #"{"path":["link"],"value":["room","light"],"children":{"list":{"type":"list","value":["path",["a","b"],"path",[]]}}}"#,
             #"{"p":["link"],"v":["room","light"],"n":{"list":{"h":6,"v":[5,["a","b"],5,[]]}}}"#
@@ -67,15 +67,15 @@ struct JsonWireFormatTests {
     @Test("Round trip of special values")
     func specialValues() throws {
         let messages: [Message] = [
-            Message(type: .data, path: [], data: ImmutableSampleTree(value: .integer(.min), timestamp: Self.time)),
+            Message(type: .data, path: [], data: SampleTree(value: .integer(.min), timestamp: Self.time)),
             Message(type: .data, path: ["ü/ñ", "with \"quotes\"", "back\\slash", "tab\tnew\nline\u{01}"],
-                    data: ImmutableSampleTree(value: .string("Emoji 😀, Umlaut ä, control \u{1F}"), timestamp: Self.time)),
-            Message(type: .data, path: ["a"], data: ImmutableSampleTree(value: .double(-1.5e-300))),
-            Message(type: .data, path: ["a"], data: ImmutableSampleTree(value: .double(1e20))),
-            Message(type: .data, path: ["a"], data: ImmutableSampleTree(value: .double(2))),
-            Message(type: .data, path: ["a"], data: ImmutableSampleTree(value: .data(Data()))),
-            Message(type: .data, path: ["a"], data: ImmutableSampleTree(value: .list([]))),
-            Message(type: .data, path: ["a"], data: ImmutableSampleTree(value: .map([:]))),
+                    data: SampleTree(value: .string("Emoji 😀, Umlaut ä, control \u{1F}"), timestamp: Self.time)),
+            Message(type: .data, path: ["a"], data: SampleTree(value: .double(-1.5e-300))),
+            Message(type: .data, path: ["a"], data: SampleTree(value: .double(1e20))),
+            Message(type: .data, path: ["a"], data: SampleTree(value: .double(2))),
+            Message(type: .data, path: ["a"], data: SampleTree(value: .data(Data()))),
+            Message(type: .data, path: ["a"], data: SampleTree(value: .list([]))),
+            Message(type: .data, path: ["a"], data: SampleTree(value: .map([:]))),
         ] + JsonEncodingBenchmarkTests.messages
         for encoding in [JsonEncoding() as any MessageEncoding, CompactJsonEncoding()] {
             for message in messages {
@@ -114,7 +114,7 @@ struct JsonWireFormatTests {
               "value" : 1.5 , "time" : 10
             }
             """)
-        #expect(message == Message(type: .data, path: ["a", "b"], data: ImmutableSampleTree(value: .double(1.5), timestamp: .init(timeIntervalSince1970: 10))))
+        #expect(message == Message(type: .data, path: ["a", "b"], data: SampleTree(value: .double(1.5), timestamp: .init(timeIntervalSince1970: 10))))
     }
 
     @Test("String escapes")
@@ -132,7 +132,7 @@ struct JsonWireFormatTests {
 
     @Test("Null in lists and maps")
     func nullInContainers() throws {
-        let message = Message(type: .data, path: ["a"], data: ImmutableSampleTree(value: .list([.null, .map(["x": .null]), .integer(1)])))
+        let message = Message(type: .data, path: ["a"], data: SampleTree(value: .list([.null, .map(["x": .null]), .integer(1)])))
         for encoding in [JsonEncoding() as any MessageEncoding, CompactJsonEncoding()] {
             #expect(try encoding.decode(encoding.encode(message)) == message)
         }
@@ -179,12 +179,12 @@ struct JsonWireFormatTests {
 
     @Test("Samples without timestamps")
     func samplesWithoutTimestamps() throws {
-        let message = Message(type: .data, path: ["a"], data: ImmutableSampleTree(samples: [
+        let message = Message(type: .data, path: ["a"], data: SampleTree(samples: [
             Sample(value: .integer(1), timestamp: Self.time),
             Sample(value: .integer(2)),
             Sample(value: .null),
         ], children: [
-            "b": ImmutableSampleTree(samples: [Sample(value: .string("x")), Sample(value: .double(1.5))]),
+            "b": SampleTree(samples: [Sample(value: .string("x")), Sample(value: .double(1.5))]),
         ]))
         for encoding in Self.encodings {
             #expect(try encoding.decode(encoding.encode(message)) == message)
@@ -192,7 +192,7 @@ struct JsonWireFormatTests {
         // Missing timestamps are not replaced with the current time.
         // The `value` is the first sample of the node, so that the samples are in message order.
         let decoded = try decode(#"{"samples": [{"value": 1}, {"value": 2, "time": 3}], "value": 4}"#)
-        #expect(decoded == Message(type: .data, path: [], data: ImmutableSampleTree(samples: [
+        #expect(decoded == Message(type: .data, path: [], data: SampleTree(samples: [
             Sample(value: .double(2), timeIntervalSince1970: 3),
             Sample(value: .double(4)),
             Sample(value: .double(1)),
@@ -211,13 +211,13 @@ struct JsonWireFormatTests {
         let other = Self.time.addingTimeInterval(1)
         let messages = [
             Message(type: .data, path: ["a"], time: Self.time, id: 1),
-            Message(type: .data, path: ["a"], time: Self.time, data: ImmutableSampleTree(value: .integer(1), timestamp: other)),
-            Message(type: .data, path: ["a"], time: Self.time, data: ImmutableSampleTree(value: .integer(1))),
-            Message(type: .data, path: ["a"], time: Self.time, data: ImmutableSampleTree(samples: [
+            Message(type: .data, path: ["a"], time: Self.time, data: SampleTree(value: .integer(1), timestamp: other)),
+            Message(type: .data, path: ["a"], time: Self.time, data: SampleTree(value: .integer(1))),
+            Message(type: .data, path: ["a"], time: Self.time, data: SampleTree(samples: [
                 Sample(value: .integer(1), timestamp: other),
                 Sample(value: .integer(2)),
             ], children: [
-                "b": ImmutableSampleTree(value: .integer(3), timestamp: other),
+                "b": SampleTree(value: .integer(3), timestamp: other),
             ])),
         ]
         for encoding in Self.encodings {
@@ -258,7 +258,7 @@ struct JsonWireFormatTests {
         #expect(try decode(#"{"message": "read", "path": ["a"], "id": 1, "time": 3, "value": 1, "type": "integer", "samples": [{"value": 2}], "children": {"b": {"value": 3}}}"#) == expected)
         #expect(try decode(#"{"path": ["a"], "id": 1, "time": 3, "value": 1, "type": "integer", "samples": [{"value": 2}], "children": {"b": {"value": 3}}, "message": "read"}"#) == expected)
         // Data is not encoded
-        let message = Message(type: .request, path: ["a"], time: .init(timeIntervalSince1970: 3), data: ImmutableSampleTree(value: .integer(1)), id: 1)
+        let message = Message(type: .request, path: ["a"], time: .init(timeIntervalSince1970: 3), data: SampleTree(value: .integer(1)), id: 1)
         for encoding in Self.encodings {
             #expect(try encoding.decode(encoding.encode(message)) == expected)
         }
@@ -306,7 +306,7 @@ struct JsonWireFormatTests {
     private static let encodings: [any MessageEncoding] = [JsonEncoding(), CompactJsonEncoding()]
 
     private func roundTrip(_ value: Value, encoding: any MessageEncoding) throws -> Value? {
-        let message = Message(type: .data, path: ["a"], data: ImmutableSampleTree(value: value))
+        let message = Message(type: .data, path: ["a"], data: SampleTree(value: value))
         return try encoding.decode(encoding.encode(message)).data.samples.first?.value
     }
 
@@ -333,7 +333,7 @@ struct JsonWireFormatTests {
 
     @Test("Non-finite doubles in multiple samples")
     func nonFiniteSamples() throws {
-        let message = Message(type: .data, path: ["a"], data: ImmutableSampleTree(samples: [
+        let message = Message(type: .data, path: ["a"], data: SampleTree(samples: [
             Sample(value: .double(.infinity), timestamp: Self.time),
             Sample(value: .double(-.infinity), timestamp: Self.time.addingTimeInterval(1)),
         ]))
@@ -344,8 +344,8 @@ struct JsonWireFormatTests {
 
     @Test("Wire format of non-finite doubles")
     func nonFiniteWireFormat() throws {
-        let nan = Message(type: .data, path: ["a"], data: ImmutableSampleTree(value: .double(.nan)))
-        let infinity = Message(type: .data, path: ["a"], data: ImmutableSampleTree(value: .list([.double(-.infinity)])))
+        let nan = Message(type: .data, path: ["a"], data: SampleTree(value: .double(.nan)))
+        let infinity = Message(type: .data, path: ["a"], data: SampleTree(value: .list([.double(-.infinity)])))
         let cases: [(any MessageEncoding, Message, String)] = [
             (JsonEncoding(), nan, #"{"path":["a"],"type":"double","value":"nan"}"#),
             (CompactJsonEncoding(), nan, #"{"p":["a"],"h":2,"v":"nan"}"#),
@@ -383,7 +383,7 @@ struct JsonWireFormatTests {
             #expect(isSame(try roundTrip(.double(double), encoding: encoding), double))
         }
         // Finite values are encoded as JSON numbers without type
-        let message = Message(type: .data, path: [], data: ImmutableSampleTree(value: .double(double)))
+        let message = Message(type: .data, path: [], data: SampleTree(value: .double(double)))
         let object = try JSONSerialization.jsonObject(with: JsonEncoding().encode(message)) as? NSDictionary
         #expect(object?["type"] == nil)
         #expect(object?["value"] is NSNumber)
@@ -468,7 +468,7 @@ struct JsonWireFormatTests {
     func nonFiniteTimestamps(_ interval: Double) {
         let date = Timestamp(timeIntervalSince1970: interval)
         let messages = [
-            Message(type: .data, path: ["a"], data: ImmutableSampleTree(value: .integer(1), timestamp: date)),
+            Message(type: .data, path: ["a"], data: SampleTree(value: .integer(1), timestamp: date)),
             Message(type: .request, path: ["a"], time: date),
             Message(type: .request, path: ["a"], end: date),
         ]

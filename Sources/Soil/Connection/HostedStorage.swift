@@ -102,7 +102,7 @@ public actor HostedStorage {
      - Parameter request: The id to include in the response
      - Parameter count: The total number of messages to be indicated in each message.
      */
-    private func send(tree: any SampleTree, path: Path, request: Int?, count: Int?) {
+    private func send(tree: SampleTree, path: Path, request: Int?, count: Int?) {
         if !tree.samples.isEmpty {
             // Nodes without samples are omitted, which is allowed for requests with a count other than zero
             let message = Message.samples(tree.samples, for: path, inResponseTo: request, totalMessages: count)
@@ -180,7 +180,7 @@ extension HostedStorage: Storage {
      - SeeAlso: ``commit(_:for:)``
      */
     @discardableResult
-    public nonisolated func accept(_ tree: any SampleTree, for path: Path) -> any Request {
+    public nonisolated func accept(_ tree: SampleTree, for path: Path) -> any Request {
         storage.accept(tree, for: path)
     }
 
@@ -207,7 +207,7 @@ extension HostedStorage: Storage {
      - Note: This function is `async`, because providing the data may take some time.
        It could be retrieved over a network, from an otherwise slow database, or from other components.
      */
-    public func tree(for path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) async -> any SampleTree {
+    public func tree(for path: Path, from start: Timestamp?, to end: Timestamp?, depth: Int?, limitPerNode: Int?) async -> SampleTree {
         await storage.tree(for: path, from: start, to: end, depth: depth, limitPerNode: limitPerNode)
     }
 
