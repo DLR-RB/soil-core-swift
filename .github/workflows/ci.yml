@@ -15,13 +15,44 @@ jobs:
     name: macOS
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Swift version
         run: swift --version
       - name: Build
         run: swift build --build-tests
       - name: Test
         run: swift test --skip-build
+
+  docs:
+    name: Documentation
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Swift version
+        run: swift --version
+      - name: Generate symbol graphs
+        # Emit symbol graphs while building only the library targets.
+        # `swift package dump-symbol-graph` also tries to process the synthesized
+        # test module (soil_corePackageTests), which fails on newer toolchains.
+        run: |
+          mkdir -p .build/symbol-graphs
+          swift build --target SoilFileStorage \
+            -Xswiftc -emit-symbol-graph \
+            -Xswiftc -emit-symbol-graph-dir -Xswiftc .build/symbol-graphs \
+            -Xswiftc -symbol-graph-minimum-access-level -Xswiftc public
+      - name: Build documentation
+        run: |
+          graphs=.build/symbol-graphs
+          for module in Soil SoilFileStorage; do
+            mkdir -p ".build/docs-symbols/$module" .build/docs
+            find "$graphs" -name "$module.symbols.json" -o -name "$module@*.symbols.json" | xargs -I{} cp {} ".build/docs-symbols/$module/"
+            xcrun docc convert "Sources/$module/$module.docc" \
+              --additional-symbol-graph-dir ".build/docs-symbols/$module" \
+              --fallback-display-name "$module" \
+              --fallback-bundle-identifier "$module" \
+              --output-path ".build/docs/$module.doccarchive" \
+              --warnings-as-errors
+          done
 
   linux:
     name: Linux (Swift ${{ matrix.swift }})
@@ -32,7 +63,7 @@ jobs:
       matrix:
         swift: ["6.2"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Swift version
         run: swift --version
       - name: Build
@@ -48,7 +79,7 @@ jobs:
       matrix:
         swift: ["6.2"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: compnerd/gha-setup-swift@main
         with:
           swift-version: swift-${{ matrix.swift }}-release

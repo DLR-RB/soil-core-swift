@@ -9,7 +9,7 @@ import Foundation
  so that queries can be continued from the last received sample.
  `Date` stores the time relative to 2001, so converting to and from the seconds since 1970 (as done by the encodings)
  may change the last bits of a timestamp.
- Timestamps created by this implementation (``current()``) and decoded timestamps are therefore rounded to whole microseconds,
+ Timestamps created by this implementation (`Timestamp.current()`) and decoded timestamps are therefore rounded to whole microseconds,
  which recovers the exact timestamp after an encoding round trip (for dates before the year 2106).
  */
 public typealias Timestamp = Date

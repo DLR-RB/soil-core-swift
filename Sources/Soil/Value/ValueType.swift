@@ -4,19 +4,19 @@
  */
 public enum ValueType: String, Sendable, Codable {
 
-    /// The absence of a value, represented as ``nil``
+    /// The absence of a value, represented as `nil`
     case null
 
-    /// Unspecified binary data, represented as ``Data``
+    /// Unspecified binary data, represented as `Data`
     case data
 
-    /// A natural number, represented as ``Int``
+    /// A natural number, represented as `Int`
     case integer
 
-    /// A decimal value, represented as ``Double``
+    /// A decimal value, represented as `Double`
     case double
 
-    /// A textual value, represented as ``String``
+    /// A textual value, represented as `String`
     case string
 
     /// A path value, represented as ``Path``

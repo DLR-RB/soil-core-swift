@@ -7,7 +7,7 @@ let swiftSettings: [SwiftSetting] = [
 ]
 
 let package = Package(
-    name: "soil-swift",
+    name: "soil-core",
     platforms: [
         .macOS(.v13),
         .iOS(.v15),

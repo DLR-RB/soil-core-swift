@@ -117,13 +117,12 @@ extension RemoteObservable: Distributor {
 extension RemoteObservable: Observable {
 
     /**
-     Internal function called by a subscription object to include a path in a subscription.
+     Include a path in the subscription.
 
-     If the subscription exists, then a request to include the path will be sent to the remote,
-     and the internal subscription state will be updated.
-     If no subscription exists (or was already canceled), then the function does nothing.
-     - Parameter id: The id of the subscription to modify
-     - Returns: The request to send the message to the component, or an already completed request.
+     The internal subscription state is updated, and a request to include the path is sent to the remote.
+     - Parameter path: The path to include
+     - Parameter depth: The depth of the inclusion (`nil` indicates the full sub-tree)
+     - Returns: The request to send the message to the component.
      */
     public nonisolated func include(_ path: Path, depth: Int?) -> any Request {
         AsyncRequest {
@@ -140,13 +139,12 @@ extension RemoteObservable: Observable {
     }
 
     /**
-     Internal function called by a subscription object to exclude a path from a subscription.
+     Exclude a path from the subscription.
 
-     If the subscription exists, then a request to exclude the path will be sent to the remote,
-     and the internal subscription state will be updated.
-     If no subscription exists (or was already canceled), then the function does nothing.
-     - Parameter id: The id of the subscription to modify
-     - Returns: The request to send the message to the component, or an already completed request.
+     The internal subscription state is updated, and a request to exclude the path is sent to the remote.
+     - Parameter path: The path to exclude
+     - Parameter depth: The depth of the exclusion (`nil` indicates the full sub-tree)
+     - Returns: The request to send the message to the component.
      */
     public nonisolated func exclude(_ path: Path, depth: Int?) -> any Request {
         AsyncRequest {
@@ -163,13 +161,12 @@ extension RemoteObservable: Observable {
     }
 
     /**
-     Internal function called by a subscription object to delete rules of a subscription.
+     Delete the subscription rules of a path.
 
-     If the subscription exists, then a request to remove the rules will be sent to the remote,
-     and the internal subscription state will be updated.
-     If no subscription exists (or was already canceled), then the function does nothing.
-     - Parameter id: The id of the subscription to modify
-     - Returns: The request to send the message to the component, or an already completed request.
+     The internal subscription state is updated, and a request to delete the rules is sent to the remote.
+     - Parameter path: The path for which to delete subscription rules
+     - Parameter depth: The depth of the rules to delete (`nil` indicates the full sub-tree)
+     - Returns: The request to send the message to the component.
      */
     public nonisolated func deleteRules(at path: Path, depth: Int?) -> any Request {
         AsyncRequest {

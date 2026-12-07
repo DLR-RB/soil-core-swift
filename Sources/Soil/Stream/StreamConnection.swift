@@ -5,8 +5,8 @@
 public protocol StreamConnection: Connection, StreamDistributor, Sendable {
 
     /**
-     Send a message to the component via the underlying transport layer.
-     - Parameter message: The message to send
+     Send bytes to the component via the underlying transport layer.
+     - Parameter bytes: The bytes to send
      - Returns: The transmission request, which can be awaited to wait for transmission.
      - Note: The returned request does not wait for message delivery, only transmission.
      */

@@ -18,7 +18,7 @@ public struct Sample: Sendable {
     /**
      Create a sample.
      - Parameter value: The contained value
-     - Parameter date: The timestamp associated with the value.
+     - Parameter timestamp: The timestamp associated with the value (`nil` represents the current time).
      */
     public init(value: Value, timestamp: Timestamp? = nil) {
         self.value = value
@@ -54,7 +54,7 @@ public struct Sample: Sendable {
     /**
      Create a timestamped value with a unix timestamp (seconds since 1970).
      - Parameter value: The contained value
-     - Parameter timestamp: The unix timestamp associated with the value.
+     - Parameter timeIntervalSince1970: The unix timestamp associated with the value.
      */
     public init(value: Value, timeIntervalSince1970: Double) {
         self.init(value: value, timestamp: .init(timeIntervalSince1970: timeIntervalSince1970))

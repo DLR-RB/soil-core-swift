@@ -20,6 +20,7 @@ public actor DecodedConnection {
      Wrap a binary connection with an encoding.
      - Parameter connection: The binary connection to apply the encoding to
      - Parameter encoding: The encoding used for the binary connection.
+     - Parameter logger: The logger for decoding errors
      */
     public init(wrapping connection: any FrameConnection, encoding: any MessageEncoding, logger: Logger? = nil) async {
         self.connection = connection

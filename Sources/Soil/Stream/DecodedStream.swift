@@ -20,7 +20,7 @@ public actor DecodedStream {
     /**
      Wrap a binary stream with framing.
      - Parameter stream: The binary stream to apply the framing to
-     - Parameter encoding: The framing used for the stream
+     - Parameter framing: The framing used for the stream
      - Parameter logger: The logger for encoding errors
      */
     public init(wrapping stream: any StreamConnection, framing: any StreamFraming, logger: (any Logger)? = nil) async {

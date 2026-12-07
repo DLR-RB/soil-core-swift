@@ -15,28 +15,28 @@ public enum Value: Sendable {
     /**
      A natural number.
 
-     In Swift, this is represented as ``Int``
+     In Swift, this is represented as `Int`
      */
     case integer(Int)
 
     /**
      A decimal number.
 
-     In Swift, this is represented as ``Double``
+     In Swift, this is represented as `Double`
      */
     case double(Double)
 
     /**
      A textual value.
 
-     In Swift, this is represented as ``String``
+     In Swift, this is represented as `String`
      */
     case string(String)
 
     /**
      A binary data blob
 
-     In Swift, this is represented as ``Data``
+     In Swift, this is represented as `Data`
      */
     case data(Data)
 

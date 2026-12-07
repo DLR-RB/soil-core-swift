@@ -1,9 +1,15 @@
 # SOIL (States/Outputs/Inputs/Logic)
 
+[![CI](https://github.com/DLR-RB/soil-core-swift/actions/workflows/ci.yml/badge.svg)](https://github.com/DLR-RB/soil-core-swift/actions/workflows/ci.yml)
+[![Swift versions](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FDLR-RB%2Fsoil-core-swift%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/DLR-RB/soil-core-swift)
+[![Platforms](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FDLR-RB%2Fsoil-core-swift%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/DLR-RB/soil-core-swift)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE.txt)
+
 This package contains an implementation of the SOIL core framework written in [Swift](https://swift.org).
 It provides the definitions, protocols and commonly used functions to build SOIL components.
 
 For more information about the concepts, see the [SOIL documentation repository](https://github.com/DLR-RB/soil-documentation).
+The API documentation is available on the [Swift Package Index](https://swiftpackageindex.com/DLR-RB/soil-core-swift/documentation/soil).
 
 ## Purpose
 
@@ -33,10 +39,16 @@ The core protocols are:
 | `Observable`     | Tracks and responds to subscriptions.                              |
 | `Distributor`    | Forwards data to attached receivers.                               |
 
+The package contains two libraries:
+
+| Product           | Description                                                        |
+| ----------------- | ------------------------------------------------------------------ |
+| `Soil`            | The core protocols, primitives, in-memory storage and connections. |
+| `SoilFileStorage` | A storage that persists the data in a directory tree on disk.      |
+
 ## Installation
 
 This package supports [Swift Package Manager](https://swift.org/package-manager/).
-
 Add the package as a dependency in your `Package.swift`:
 
 ```swift
@@ -45,24 +57,25 @@ dependencies: [
 ],
 ```
 
-and add the `Soil` product to any target that needs it:
+and add the products to any target that needs them:
 
 ```swift
-.targets: [
+targets: [
     .target(
         name: "MyComponent",
-        dependencies: ["Soil"]
+        dependencies: [
+            .product(name: "Soil", package: "soil-core-swift"),
+            .product(name: "SoilFileStorage", package: "soil-core-swift"), // Optional
+        ]
     )
 ]
 ```
 
-Alternatively, add it through Xcode via *File ▸ Add Packages…* and entering the repository URL.
+Alternatively, add it through Xcode via *File ▸ Add Package Dependencies…* and entering the repository URL.
 
-**Supported platforms:** macOS 13+, iOS 15+, tvOS 15+, watchOS 8+, Linux, Windows (Swift 6.1).
+**Supported platforms:** macOS 13+, iOS 15+, tvOS 15+, watchOS 8+, Linux, Windows (Swift 6.2+).
 
 ## Basic Usage
-
-### Building a component
 
 A component is typically a type that conforms to `Receiver`, `Provider`, and/or
 `Observable`. The simplest building block is an in-memory storage:
@@ -80,172 +93,46 @@ let current = await storage.currentValue(for: ["my", "value"])
 // current == .integer(123)
 ```
 
-### Execution order
+Operations like `accept` return a `Request` and are executed in the background.
+**The execution order of these requests is not guaranteed**, so wait for a request
+if a later operation depends on it.
 
-Operations like `accept`, `delete`, `include` or `setReceiver` return a `Request`, and are executed in the background.
-**The execution order of these requests is not guaranteed.**
-If an operation depends on a previous one (e.g. reading a value after storing it), then wait for the previous request to complete:
-
-```swift
-await storage.accept(.integer(1), for: ["a"]).wait()
-await storage.delete(path: ["a"], from: nil, to: nil, depth: nil).wait()
-```
-
-The same applies to messages received over a connection, which are processed concurrently.
-SOIL makes no assumptions about the order of messages, and doesn't use acknowledgements.
-If a component needs to know that an operation was performed, then this can be handled on the data layer,
-e.g. by publishing a status value at a specific path.
-
-### Working with Swift types
-
-Types conforming to `ValueConvertible` can be stored and read directly.
-Conformances exist for common types (integers, `Bool`, `Double`, `String`, `Data`, `Date`, `UUID`, `URL`,
-optionals, arrays, sets and dictionaries), and enums with raw values as well as `Codable` types
-only need to declare the conformance:
+Swift types can be stored directly, either as a single value (`ValueConvertible`) or spread over a tree of paths (`SampleTreeConvertible`):
 
 ```swift
-enum Mode: String, ValueConvertible {
-    case idle, active
-}
-
 struct Position: Codable, ValueConvertible {
     var x: Double
     var y: Double
 }
 
-// Converting a value throws if it can't be represented (e.g. `UInt64.max`)
 try await storage.accept(Position(x: 1, y: 2), for: ["robot", "position"]).wait()
 let position = await storage.currentValue(for: ["robot", "position"], as: Position.self)
-
-// Typed nodes only accept and return values of a single type
-let mode = storage.valueNode(at: ["robot", "mode"], as: Mode.self)
-try await mode.set(.active).wait()
-let current = await mode.value() // Mode?
 ```
 
-Literals can be used wherever a `Value` is expected, e.g. `storage.accept(123, for: ["my", "value"])`.
-
-### Storing Swift types as trees
-
-While `ValueConvertible` types are stored as a single value, types conforming to `SampleTreeConvertible`
-are spread over a tree, so that other components can read and subscribe to individual parts.
-`Codable` types only need to declare the conformance: keyed properties become child nodes,
-and all other values (including lists) are stored at their node.
-`ValueConvertible` types are stored as a single value at the root node.
+Local components can be exposed over a connection with `Hosted*` types (e.g. `HostedStorage`),
+and remote components can be used as if they were local with `Remote*` types (e.g. `RemoteStorage`):
 
 ```swift
-struct Robot: Codable, SampleTreeConvertible {
-    var name: String       // Stored at ["robot", "name"]
-    var position: Position // Stored at ["robot", "position", "x"] and ["robot", "position", "y"]
-}
-
-try await storage.accept(tree: Robot(name: "R2", position: .init(x: 1, y: 2)), for: ["robot"]).wait()
-let robot = await storage.currentTree(for: ["robot"], as: Robot.self)
-
-// Updates to individual nodes are reflected in the converted value
-await storage.accept(5.0, for: ["robot", "position", "y"]).wait()
-
-// Tree nodes only accept and return trees of a single type
-let node = storage.treeNode(at: ["robot"], as: Robot.self)
-try await node.set(Robot(name: "C3PO", position: .init(x: 0, y: 0))).wait()
-let current = await node.value() // Robot?
-```
-
-Trees can also be sent directly using `Message.tree(_:for:)`.
-
-### Encoding values
-
-Values can be converted to binary data with a `ValueEncoding`, e.g. to store them in files or databases.
-The data either includes the value type, or only the content, if the type is stored separately:
-
-```swift
-let encoding = BinaryValueEncoding()
-let data = try encoding.encode(value)
-let decoded = try encoding.decode(data)
-
-let content = try encoding.encodeContent(of: value)
-let restored = try encoding.decodeContent(content, as: value.type)
-```
-
-`BinaryValueEncoding` uses a compact binary format, which is the same as for values within messages of `BinaryMessageEncoding`.
-`JSONValueEncoding` and `CompactJSONValueEncoding` represent values in the same way as `JsonEncoding` and `CompactJsonEncoding` do within messages.
-`Value` is also `Codable`, and encoded as `[type, value]`.
-
-### Connecting two components over a network
-
-The core library lets you expose a local component over a connection and use a remote
-component as if it were local. The pattern below works with any transport that satisfies the
-public [`Connection`](Sources/Soil/Transport/Connection.swift) /
-[`FrameConnection`](Sources/Soil/Framing/FrameConnection.swift) protocol — you supply the
-bytes, and this package handles the framing and messaging on top.
-
-The two building blocks are:
-
-- `Hosted*` — wraps a local component so it can be used by a remote peer.
-- `Remote*` — wraps a remote connection and exposes it like a local component.
-
-A raw byte stream can be promoted straight to a message connection by applying both
-framing and encoding in one step, via `apply(framing:encoding:)`. The two building blocks
-are:
-
-```swift
-import Soil
-
-// `transport` is any StreamConnection your transport supplies (e.g. a socket).
-let hostConnection: any StreamConnection = /* your socket */
-let clientConnection: any StreamConnection = /* your socket */
-
-// --- Host side: publish local data over the connection ---
 let host = await hostConnection.apply(framing: SyncByteLengthFraming(), encoding: JsonEncoding())
-await HostedStorage(hosting: InMemoryStorage(), through: host)
+let hosted = await HostedStorage(hosting: InMemoryStorage(), through: host)
 
-// --- Client side: use the remote as if it were local ---
 let client = await clientConnection.apply(framing: SyncByteLengthFraming(), encoding: JsonEncoding())
 let remoteStorage = await RemoteStorage(connection: client)
-
-// Send data from the host side, then read it back from the client side
-let now = Timestamp.current()
-let path: Path = ["a", "b"]
-await host.accept(.integer(123), for: path, at: now).wait()
-let sample = await remoteStorage.currentSample(for: path)
-// sample.value == .integer(123)
 ```
 
 > **Note:** The concrete socket/websocket wiring that produces a `StreamConnection` is **not**
 > bundled in this core package yet. Provide your own transport (any type conforming to
 > `StreamConnection`), or adapt an existing byte stream to that protocol.
 
-For observable components (where a client subscribes to changes rather than polling), use
-`HostedObservableStorage` together with `RemoteObservableStorage`:
+### Guides
 
-```swift
-let remoteStorage = ObservingStorage(wrapping: InMemoryStorage())
-let localConnectionToRemote = await connection.two
-    .apply(framing: SyncByteLengthFraming())
-    .apply(encoding: JsonEncoding())
-let client = await RemoteObservableStorage(connection: localConnectionToRemote)
+The documentation contains detailed guides:
 
-// Subscribe to a path; updates will be pushed to `localStorage`
-let localStorage = InMemoryStorage()
-await client.setReceiver(localStorage).wait()
-await client.include(["a", "b"], depth: 0).wait()
-```
-
-### Decoding and framing
-
-Transport is layered. A raw `Connection` carries bytes, which can be:
-
-1. **Framed** with `apply(framing:)` to split a byte stream into framed messages
-   (e.g. `SyncByteLengthFraming`).
-2. **Decoded** with `apply(encoding:)` to turn frames into `Message` values
-   (e.g. `JsonEncoding` or `CompactJsonEncoding`).
-
-The lower-level `DecodedConnection(wrapping:encoding:)` convenience combines both steps.
-
-Received messages may come from systems with a wider number range.
-When decoding, integer values outside of the range of `Int` are clamped to `Int.min` or `Int.max`,
-and doubles that are too large become infinity.
-Conversions within Swift (e.g. with `ValueConvertible`) never clamp, and fail instead.
+- [Execution Order](https://swiftpackageindex.com/DLR-RB/soil-core-swift/documentation/soil/executionorder): When operations are performed, and how to wait for them
+- [Working with Swift Types](https://swiftpackageindex.com/DLR-RB/soil-core-swift/documentation/soil/workingwithswifttypes): Storing Swift types and encoding values
+- [Storing Trees](https://swiftpackageindex.com/DLR-RB/soil-core-swift/documentation/soil/storingtrees): Spreading Swift types over a tree of paths
+- [Connecting Components](https://swiftpackageindex.com/DLR-RB/soil-core-swift/documentation/soil/connectingcomponents): Hosting and using components over connections
+- [SoilFileStorage](https://swiftpackageindex.com/DLR-RB/soil-core-swift/documentation/soilfilestorage): Persisting data on disk
 
 ## Development
 
@@ -253,6 +140,9 @@ Conversions within Swift (e.g. with `ValueConvertible`) never clamp, and fail in
 swift build   # compile the library
 swift test    # run the test suite
 ```
+
+The documentation catalogs are located in `Sources/Soil/Soil.docc` and `Sources/SoilFileStorage/SoilFileStorage.docc`.
+To preview the documentation, open the package in Xcode and select *Product ▸ Build Documentation*.
 
 ## Copyright and license
 
