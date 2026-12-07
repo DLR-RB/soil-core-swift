@@ -31,10 +31,18 @@ jobs:
       - name: Swift version
         run: swift --version
       - name: Generate symbol graphs
-        run: swift package dump-symbol-graph --minimum-access-level public
+        # Emit symbol graphs while building only the library targets.
+        # `swift package dump-symbol-graph` also tries to process the synthesized
+        # test module (soil_corePackageTests), which fails on newer toolchains.
+        run: |
+          mkdir -p .build/symbol-graphs
+          swift build --target SoilFileStorage \
+            -Xswiftc -emit-symbol-graph \
+            -Xswiftc -emit-symbol-graph-dir -Xswiftc .build/symbol-graphs \
+            -Xswiftc -symbol-graph-minimum-access-level -Xswiftc public
       - name: Build documentation
         run: |
-          graphs=$(dirname "$(find .build -name Soil.symbols.json -path '*/symbolgraph/*' | head -1)")
+          graphs=.build/symbol-graphs
           for module in Soil SoilFileStorage; do
             mkdir -p ".build/docs-symbols/$module" .build/docs
             find "$graphs" -name "$module.symbols.json" -o -name "$module@*.symbols.json" | xargs -I{} cp {} ".build/docs-symbols/$module/"
