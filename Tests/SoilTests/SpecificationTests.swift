@@ -5,7 +5,7 @@ import Foundation
 @Suite("Specification rules")
 struct SpecificationTests {
 
-    private static let encodings: [any MessageEncoding] = [JsonEncoding(), CompactJsonEncoding(), BinaryMessageEncoding()]
+    private static let encodings: [any MessageEncoding] = [JsonMessageEncoding(), CompactJsonMessageEncoding(), BinaryMessageEncoding()]
 
     @Test("Timestamps of the component survive an encoding round trip")
     func timestampRoundTrip() throws {
@@ -56,15 +56,15 @@ struct SpecificationTests {
     @Test("JSON values must match their type")
     func jsonNullType() throws {
         #expect(throws: (any Error).self) {
-            try JsonEncoding().decode(Data(#"{"type": "null", "value": 1}"#.utf8))
+            try JsonMessageEncoding().decode(Data(#"{"type": "null", "value": 1}"#.utf8))
         }
-        let message = try JsonEncoding().decode(Data(#"{"type": "null", "value": null}"#.utf8))
+        let message = try JsonMessageEncoding().decode(Data(#"{"type": "null", "value": null}"#.utf8))
         #expect(message.data.samples.map(\.value) == [.null])
     }
 
     @Test("The JSON value is the first sample of a node")
     func jsonValueIsFirstSample() throws {
-        let message = try JsonEncoding().decode(Data(#"{"value": 1, "time": 5, "samples": [{"value": 2, "time": 5}]}"#.utf8))
+        let message = try JsonMessageEncoding().decode(Data(#"{"value": 1, "time": 5, "samples": [{"value": 2, "time": 5}]}"#.utf8))
         // Both samples have the same timestamp, and the entry of `samples` follows the `value`
         #expect(message.data.samples.map(\.value).last == .double(2))
     }

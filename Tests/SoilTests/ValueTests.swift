@@ -90,7 +90,7 @@ struct ValueTests {
     @Test("Received values are clamped, but converted strictly")
     func receivedValues() throws {
         let json = #"{"type": "integer", "value": 99999999999999999999}"#
-        let message = try JsonEncoding().decode(Data(json.utf8))
+        let message = try JsonMessageEncoding().decode(Data(json.utf8))
         let value = try #require(message.data.samples.first?.value)
         // Clamped while decoding the message
         #expect(value == .integer(.max))

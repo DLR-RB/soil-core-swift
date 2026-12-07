@@ -2,12 +2,12 @@ import Testing
 import Foundation
 @testable import Soil
 
-@Suite("JsonEncoding Compatibility Tests")
-struct JsonEncodingTests {
+@Suite("JsonMessageEncoding Compatibility Tests")
+struct JsonMessageEncodingTests {
 
     /// Round-trip assertion helper
     private func assertRoundTrip(_ message: Message) throws {
-        let encoder = JsonEncoding()
+        let encoder = JsonMessageEncoding()
 
         let data = try encoder.encode(message)
         do {
@@ -22,7 +22,7 @@ struct JsonEncodingTests {
 
     /// Round-trip assertion helper for messages containing fields that are not encoded
     private func assertRoundTrip(_ message: Message, expected: Message) throws {
-        let encoder = JsonEncoding()
+        let encoder = JsonMessageEncoding()
         let decoded = try encoder.decode(encoder.encode(message))
         #expect(decoded.isEqual(to: expected, timeTolerance: testTimeTolerance))
     }
@@ -308,7 +308,7 @@ struct JsonEncodingTests {
             )
         ]
 
-        let codec = JsonEncoding()
+        let codec = JsonMessageEncoding()
 
         for message in messages {
             let data = try codec.encode(message)
@@ -434,7 +434,7 @@ struct JsonEncodingTests {
 
         let encoded = raw.data(using: .utf8)!
 
-        let encoder = JsonEncoding()
+        let encoder = JsonMessageEncoding()
         let decoded = try encoder.decode(encoded)
 
         #expect(decoded.isEqual(to: message, timeTolerance: testTimeTolerance))

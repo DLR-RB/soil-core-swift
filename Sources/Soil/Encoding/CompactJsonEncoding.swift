@@ -8,7 +8,7 @@ import Foundation
  Integer values are clamped to `Int.min` or `Int.max`, and doubles that are too large become infinity.
  NaN and infinity are encoded as the strings `"nan"`, `"inf"` and `"-inf"`, together with the `double` type.
  */
-public final class CompactJsonEncoding: Sendable {
+public final class CompactJsonMessageEncoding: Sendable {
 
     /// Create a JSON encoding layer.
     public init() {
@@ -16,7 +16,7 @@ public final class CompactJsonEncoding: Sendable {
     }
 }
 
-extension CompactJsonEncoding: MessageEncoding {
+extension CompactJsonMessageEncoding: MessageEncoding {
 
     /**
      Convert a message to JSON data for transmission.

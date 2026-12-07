@@ -32,10 +32,10 @@ class HostedObservableTests {
         let connection = await BidirectionalConnection()
 
         let hostStorage = ObservingStorage(wrapping: InMemoryStorage())
-        let connectionToClient = await DecodedConnection(wrapping: connection.one, encoding: JsonEncoding())
+        let connectionToClient = await DecodedConnection(wrapping: connection.one, encoding: JsonMessageEncoding())
         let hosted = await HostedObservableStorage(host: hostStorage, through: connectionToClient)
 
-        let connectionToHost = await DecodedConnection(wrapping: connection.two, encoding: JsonEncoding())
+        let connectionToHost = await DecodedConnection(wrapping: connection.two, encoding: JsonMessageEncoding())
         let remote = await RemoteObservableStorage(connection: connectionToHost)
 
         await remote.include(["a"], depth: nil).wait()
@@ -61,10 +61,10 @@ class HostedObservableTests {
         let connection = await BidirectionalConnection()
 
         let hostStorage = ObservingStorage(wrapping: InMemoryStorage())
-        let connectionToClient = await DecodedConnection(wrapping: connection.one, encoding: JsonEncoding())
+        let connectionToClient = await DecodedConnection(wrapping: connection.one, encoding: JsonMessageEncoding())
         let hosted = await HostedObservableStorage(host: hostStorage, through: connectionToClient)
 
-        let connectionToHost = await DecodedConnection(wrapping: connection.two, encoding: JsonEncoding())
+        let connectionToHost = await DecodedConnection(wrapping: connection.two, encoding: JsonMessageEncoding())
         let remote = await RemoteObservableStorage(connection: connectionToHost)
 
         await remote.include(["a"], depth: nil).wait()
@@ -307,10 +307,10 @@ class HostedObservableTests {
         let connection = await BidirectionalConnection()
 
         let hostStorage = ObservingStorage(wrapping: InMemoryStorage())
-        let connectionToClient = await DecodedConnection(wrapping: connection.one, encoding: JsonEncoding())
+        let connectionToClient = await DecodedConnection(wrapping: connection.one, encoding: JsonMessageEncoding())
         let hosted = await HostedObservable(hosting: hostStorage, through: connectionToClient)
 
-        let connectionToHost = await DecodedConnection(wrapping: connection.two, encoding: JsonEncoding())
+        let connectionToHost = await DecodedConnection(wrapping: connection.two, encoding: JsonMessageEncoding())
         let remote = await RemoteObservable(connection: connectionToHost)
         let received = ObservingStorage(wrapping: InMemoryStorage())
         await remote.setReceiver(received).wait()

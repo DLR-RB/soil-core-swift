@@ -1,7 +1,7 @@
 import Foundation
 
 /**
- Encodes values as compact JSON (UTF-8), in the same representation as values in messages of ``CompactJsonEncoding``.
+ Encodes values as compact JSON (UTF-8), in the same representation as values in messages of ``CompactJsonMessageEncoding``.
 
  The format is the same as for ``JSONValueEncoding``, except that types are identified by integers instead of names,
  e.g. `[1,5]` for an integer.

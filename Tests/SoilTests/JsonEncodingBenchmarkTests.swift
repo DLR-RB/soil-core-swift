@@ -8,7 +8,7 @@ import Foundation
  Run with `SOIL_BENCHMARK=1 swift test -c release --filter Benchmark`
  */
 @Suite("JSON Encoding Benchmark", .enabled(if: ProcessInfo.processInfo.environment["SOIL_BENCHMARK"] != nil))
-struct JsonEncodingBenchmarkTests {
+struct JsonMessageEncodingBenchmarkTests {
 
     private let iterations = 20_000
 
@@ -69,7 +69,7 @@ struct JsonEncodingBenchmarkTests {
 
     @Test("Benchmark")
     func benchmark() throws {
-        try measure("JsonEncoding", JsonEncoding())
-        try measure("CompactJsonEncoding", CompactJsonEncoding())
+        try measure("JsonMessageEncoding", JsonMessageEncoding())
+        try measure("CompactJsonMessageEncoding", CompactJsonMessageEncoding())
     }
 }

@@ -8,10 +8,10 @@ struct ComponentTests {
     @Test("Remote storage")
     func testValue() async throws {
         let connection = await BidirectionalConnection()
-        let connectionToRemote = await connection.one.apply(encoding: JsonEncoding())
+        let connectionToRemote = await connection.one.apply(encoding: JsonMessageEncoding())
         let connectedRemote = await RemoteStorage(connection: connectionToRemote)
 
-        let connectionToClient = await connection.two.apply(encoding: JsonEncoding())
+        let connectionToClient = await connection.two.apply(encoding: JsonMessageEncoding())
         let connectedClient = await HostedStorage(hosting: InMemoryStorage(), through: connectionToClient)
 
         // Send value to bob
@@ -82,10 +82,10 @@ struct ComponentTests {
         let connection = await BidirectionalConnection()
 
         let remoteStorage = ObservingStorage(wrapping: InMemoryStorage())
-        let connectionToClient = await connection.two.apply(encoding: JsonEncoding())
+        let connectionToClient = await connection.two.apply(encoding: JsonMessageEncoding())
         let remoteConnectionToClient = await HostedObservable(hosting: remoteStorage, through: connectionToClient)
 
-        let connectionToRemote = await connection.one.apply(encoding: JsonEncoding())
+        let connectionToRemote = await connection.one.apply(encoding: JsonMessageEncoding())
         let clientConnectionToRemote = await RemoteObservable(connection: connectionToRemote)
         let clientStorage = InMemoryStorage()
 
@@ -123,11 +123,11 @@ struct ComponentTests {
         let connection = await BidirectionalConnection()
 
         let remoteStorage = ObservingStorage(wrapping: InMemoryStorage())
-        let connectionToLocal = await DecodedConnection(wrapping: connection.one, encoding: JsonEncoding())
+        let connectionToLocal = await DecodedConnection(wrapping: connection.one, encoding: JsonMessageEncoding())
         let remoteConnectionToLocal = await HostedObservableStorage(host: remoteStorage, through: connectionToLocal)
 
         let localStorage = InMemoryStorage()
-        let connectionToRemote = await DecodedConnection(wrapping: connection.two, encoding: JsonEncoding())
+        let connectionToRemote = await DecodedConnection(wrapping: connection.two, encoding: JsonMessageEncoding())
         let localConnectionToRemote = await RemoteObservableStorage(connection: connectionToRemote)
 
         await localConnectionToRemote.setReceiver(localStorage).wait()
@@ -172,13 +172,13 @@ struct ComponentTests {
         let connection = await BidirectionalStream()
 
         let remoteStorage = ObservingStorage(wrapping: InMemoryStorage())
-        let connectionToLocal = await connection.one.apply(framing: SyncByteLengthFraming()).apply(encoding: JsonEncoding())
+        let connectionToLocal = await connection.one.apply(framing: SyncByteLengthFraming()).apply(encoding: JsonMessageEncoding())
         let remoteConnectionToLocal = await HostedObservableStorage(host: remoteStorage, through: connectionToLocal)
 
         #expect(await remoteConnectionToLocal.connection.isOpen())
 
         let localStorage = InMemoryStorage()
-        let connectionToRemote =  await connection.two.apply(framing: SyncByteLengthFraming()).apply(encoding: JsonEncoding())
+        let connectionToRemote =  await connection.two.apply(framing: SyncByteLengthFraming()).apply(encoding: JsonMessageEncoding())
         let localConnectionToRemote = await RemoteObservableStorage(connection: connectionToRemote)
 
         await localConnectionToRemote.setReceiver(localStorage).wait()

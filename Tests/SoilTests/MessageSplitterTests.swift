@@ -42,8 +42,8 @@ struct MessageSplitterTests {
     @Test("Data messages without id are not split")
     func noSplitWithoutId() async throws {
         let connections = await BidirectionalConnection()
-        let connection = await connections.one.apply(encoding: JsonEncoding())
-        let receivingConnection = await connections.two.apply(encoding: JsonEncoding())
+        let connection = await connections.one.apply(encoding: JsonMessageEncoding())
+        let receivingConnection = await connections.two.apply(encoding: JsonMessageEncoding())
         let receiver = TestMessageReceiver()
         await receivingConnection.setReceiver(receiver).wait()
 
@@ -62,8 +62,8 @@ struct MessageSplitterTests {
     @Test("Split response with single samples")
     func splitResponse() async {
         let connections = await BidirectionalConnection()
-        let connection = await connections.one.apply(encoding: JsonEncoding())
-        let receivingConnection = await connections.two.apply(encoding: JsonEncoding())
+        let connection = await connections.one.apply(encoding: JsonMessageEncoding())
+        let receivingConnection = await connections.two.apply(encoding: JsonMessageEncoding())
         let receiver = TestMessageReceiver()
         await receivingConnection.setReceiver(receiver).wait()
 
@@ -79,8 +79,8 @@ struct MessageSplitterTests {
     @Test("Response split over several messages")
     func splitMultipleMessages() async {
         let connections = await BidirectionalConnection()
-        let connection = await connections.one.apply(encoding: JsonEncoding())
-        let receivingConnection = await connections.two.apply(encoding: JsonEncoding())
+        let connection = await connections.one.apply(encoding: JsonMessageEncoding())
+        let receivingConnection = await connections.two.apply(encoding: JsonMessageEncoding())
         let receiver = TestMessageReceiver()
         await receivingConnection.setReceiver(receiver).wait()
 
@@ -101,8 +101,8 @@ struct MessageSplitterTests {
     @Test("Empty responses are forwarded")
     func emptyResponse() async throws {
         let connections = await BidirectionalConnection()
-        let connection = await connections.one.apply(encoding: JsonEncoding())
-        let receivingConnection = await connections.two.apply(encoding: JsonEncoding())
+        let connection = await connections.one.apply(encoding: JsonMessageEncoding())
+        let receivingConnection = await connections.two.apply(encoding: JsonMessageEncoding())
         let receiver = TestMessageReceiver()
         await receivingConnection.setReceiver(receiver).wait()
 
@@ -124,11 +124,11 @@ struct MessageSplitterTests {
 
         let connections = await BidirectionalConnection()
         // The hosting side splits its responses
-        let splitter = await DataMessageSplitter(wrapping: connections.one.apply(encoding: JsonEncoding()))
+        let splitter = await DataMessageSplitter(wrapping: connections.one.apply(encoding: JsonMessageEncoding()))
         let hosted = await HostedStorage(hosting: storage, through: splitter)
 
         // The requesting side collects the responses into a single tree
-        let remote = await RemoteStorage(connection: connections.two.apply(encoding: JsonEncoding()), requestTimeout: 5)
+        let remote = await RemoteStorage(connection: connections.two.apply(encoding: JsonMessageEncoding()), requestTimeout: 5)
 
         let tree = await remote.tree(for: ["xyz"], from: nil, to: nil, depth: nil, limitPerNode: nil)
         #expect(tree.isEqual(to: testTree))

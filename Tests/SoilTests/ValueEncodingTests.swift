@@ -130,7 +130,7 @@ struct ValueEncodingTests {
     @Test("Values match the message encoding")
     func matchesMessageEncoding() throws {
         let value = Value.map(["a": .list([.integer(1), .double(.infinity)]), "b": .data(Data([1]))])
-        let message = String(decoding: try JsonEncoding().encode(.value(value, for: [])), as: UTF8.self)
+        let message = String(decoding: try JsonMessageEncoding().encode(.value(value, for: [])), as: UTF8.self)
         let content = String(decoding: try JSONValueEncoding().encodeContent(of: value), as: UTF8.self)
         #expect(message.contains(#""value":\#(content)"#))
     }

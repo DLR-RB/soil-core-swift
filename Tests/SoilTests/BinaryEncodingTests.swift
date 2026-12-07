@@ -81,7 +81,7 @@ struct BinaryMessageEncodingTests {
             ]), count: 2),
             Message(type: .data, path: [], data: SampleTree(value: .integer(.min))),
             Message(type: .request, path: ["sensor"], depth: Int.max, id: -1),
-        ] + JsonEncodingBenchmarkTests.messages
+        ] + JsonMessageEncodingBenchmarkTests.messages
         for message in messages {
             #expect(try encoding.decode(encoding.encode(message)) == message)
         }

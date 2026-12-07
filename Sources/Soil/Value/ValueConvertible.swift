@@ -40,7 +40,7 @@ import Foundation
  e.g. for unsigned integers larger than `Int.max`.
  Converting from a SOIL value fails if the value doesn't fit into the type, e.g. `Int8` from `.integer(1000)`.
  Values are never clamped or rounded to the nearest representable value during these conversions.
- Only messages received from other systems are clamped while decoding (see ``JsonEncoding``).
+ Only messages received from other systems are clamped while decoding (see ``JsonMessageEncoding``).
  Conforming types that can always be converted may implement ``soilValue`` without `throws`.
  */
 public protocol ValueConvertible: Sendable {

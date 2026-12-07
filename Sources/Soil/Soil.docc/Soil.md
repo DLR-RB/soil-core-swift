@@ -109,8 +109,8 @@ For more information about the concepts, see the [SOIL documentation repository]
 - ``MessageType``
 - ``MessageEncoding``
 - ``BinaryMessageEncoding``
-- ``JsonEncoding``
-- ``CompactJsonEncoding``
+- ``JsonMessageEncoding``
+- ``CompactJsonMessageEncoding``
 
 ### Transport
 

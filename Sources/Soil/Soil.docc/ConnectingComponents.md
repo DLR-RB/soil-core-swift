@@ -21,11 +21,11 @@ let clientConnection: any StreamConnection = /* your socket */
 
 // --- Host side: publish local data over the connection ---
 let hostStorage = InMemoryStorage()
-let host = await hostConnection.apply(framing: SyncByteLengthFraming(), encoding: JsonEncoding())
+let host = await hostConnection.apply(framing: SyncByteLengthFraming(), encoding: JsonMessageEncoding())
 let hosted = await HostedStorage(hosting: hostStorage, through: host)
 
 // --- Client side: use the remote as if it were local ---
-let client = await clientConnection.apply(framing: SyncByteLengthFraming(), encoding: JsonEncoding())
+let client = await clientConnection.apply(framing: SyncByteLengthFraming(), encoding: JsonMessageEncoding())
 let remoteStorage = await RemoteStorage(connection: client)
 
 // Store data on the host side, then read it from the client side
@@ -64,7 +64,7 @@ Transport is layered. A raw ``Connection`` carries bytes, which can be:
 1. **Framed** with ``StreamConnection/apply(framing:logger:)`` to split a byte stream into frames
    (e.g. ``SyncByteLengthFraming``).
 2. **Decoded** with ``FrameConnection/apply(encoding:logger:)`` to turn frames into ``Message`` values
-   (e.g. ``JsonEncoding``, ``CompactJsonEncoding`` or ``BinaryMessageEncoding``).
+   (e.g. ``JsonMessageEncoding``, ``CompactJsonMessageEncoding`` or ``BinaryMessageEncoding``).
 
 ``StreamConnection/apply(framing:encoding:logger:)`` combines both steps,
 and ``DecodedConnection/init(wrapping:encoding:logger:)`` decodes an existing ``FrameConnection``.

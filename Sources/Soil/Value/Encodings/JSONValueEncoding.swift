@@ -1,7 +1,7 @@
 import Foundation
 
 /**
- Encodes values as JSON (UTF-8), in the same representation as values in messages of ``JsonEncoding``.
+ Encodes values as JSON (UTF-8), in the same representation as values in messages of ``JsonMessageEncoding``.
 
  JSON can be read by most other tools, but is larger and slower than ``BinaryValueEncoding``.
  A tagged value is an array of the type name and the content, e.g. `["integer",5]`.

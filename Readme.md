@@ -113,10 +113,10 @@ Local components can be exposed over a connection with `Hosted*` types (e.g. `Ho
 and remote components can be used as if they were local with `Remote*` types (e.g. `RemoteStorage`):
 
 ```swift
-let host = await hostConnection.apply(framing: SyncByteLengthFraming(), encoding: JsonEncoding())
+let host = await hostConnection.apply(framing: SyncByteLengthFraming(), encoding: JsonMessageEncoding())
 let hosted = await HostedStorage(hosting: InMemoryStorage(), through: host)
 
-let client = await clientConnection.apply(framing: SyncByteLengthFraming(), encoding: JsonEncoding())
+let client = await clientConnection.apply(framing: SyncByteLengthFraming(), encoding: JsonMessageEncoding())
 let remoteStorage = await RemoteStorage(connection: client)
 ```
 

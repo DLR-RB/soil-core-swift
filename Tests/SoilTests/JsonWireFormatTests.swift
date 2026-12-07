@@ -53,14 +53,14 @@ struct JsonWireFormatTests {
     @Test("Standard format is unchanged")
     func standardFormat() throws {
         for fixture in Self.fixtures {
-            try check(JsonEncoding(), message: fixture.message, expected: fixture.standard)
+            try check(JsonMessageEncoding(), message: fixture.message, expected: fixture.standard)
         }
     }
 
     @Test("Compact format is unchanged")
     func compactFormat() throws {
         for fixture in Self.fixtures {
-            try check(CompactJsonEncoding(), message: fixture.message, expected: fixture.compact)
+            try check(CompactJsonMessageEncoding(), message: fixture.message, expected: fixture.compact)
         }
     }
 
@@ -76,8 +76,8 @@ struct JsonWireFormatTests {
             Message(type: .data, path: ["a"], data: SampleTree(value: .data(Data()))),
             Message(type: .data, path: ["a"], data: SampleTree(value: .list([]))),
             Message(type: .data, path: ["a"], data: SampleTree(value: .map([:]))),
-        ] + JsonEncodingBenchmarkTests.messages
-        for encoding in [JsonEncoding() as any MessageEncoding, CompactJsonEncoding()] {
+        ] + JsonMessageEncodingBenchmarkTests.messages
+        for encoding in [JsonMessageEncoding() as any MessageEncoding, CompactJsonMessageEncoding()] {
             for message in messages {
                 #expect(try encoding.decode(encoding.encode(message)) == message)
             }
@@ -87,7 +87,7 @@ struct JsonWireFormatTests {
     // MARK: Decoding of foreign JSON
 
     private func decode(_ json: String) throws -> Message {
-        try JsonEncoding().decode(Data(json.utf8))
+        try JsonMessageEncoding().decode(Data(json.utf8))
     }
 
     private func value(_ json: String) throws -> Value? {
@@ -133,7 +133,7 @@ struct JsonWireFormatTests {
     @Test("Null in lists and maps")
     func nullInContainers() throws {
         let message = Message(type: .data, path: ["a"], data: SampleTree(value: .list([.null, .map(["x": .null]), .integer(1)])))
-        for encoding in [JsonEncoding() as any MessageEncoding, CompactJsonEncoding()] {
+        for encoding in [JsonMessageEncoding() as any MessageEncoding, CompactJsonMessageEncoding()] {
             #expect(try encoding.decode(encoding.encode(message)) == message)
         }
     }
@@ -226,7 +226,7 @@ struct JsonWireFormatTests {
             }
         }
         // The single sample is moved to the samples, so that the time can be used for the message
-        let encoded = try JSONSerialization.jsonObject(with: JsonEncoding().encode(messages[1])) as? NSDictionary
+        let encoded = try JSONSerialization.jsonObject(with: JsonMessageEncoding().encode(messages[1])) as? NSDictionary
         #expect(encoded?["value"] == nil)
         #expect((encoded?["samples"] as? NSArray)?.count == 1)
         #expect(encoded?["time"] as? Double == Self.time.timeIntervalSince1970)
@@ -292,7 +292,7 @@ struct JsonWireFormatTests {
         #expect(try value(#"{"value": false}"#) == .integer(0))
         #expect(try value(#"{"value": true, "type": "integer"}"#) == .integer(1))
         #expect(try value(#"{"type": "list", "value": ["integer", false, "integer", true]}"#) == .list([.integer(0), .integer(1)]))
-        let compact = try CompactJsonEncoding().decode(Data(#"{"v": true}"#.utf8))
+        let compact = try CompactJsonMessageEncoding().decode(Data(#"{"v": true}"#.utf8))
         #expect(compact.data.samples.first?.value == .integer(1))
     }
 
@@ -303,7 +303,7 @@ struct JsonWireFormatTests {
 
     // MARK: Special doubles
 
-    private static let encodings: [any MessageEncoding] = [JsonEncoding(), CompactJsonEncoding()]
+    private static let encodings: [any MessageEncoding] = [JsonMessageEncoding(), CompactJsonMessageEncoding()]
 
     private func roundTrip(_ value: Value, encoding: any MessageEncoding) throws -> Value? {
         let message = Message(type: .data, path: ["a"], data: SampleTree(value: value))
@@ -347,10 +347,10 @@ struct JsonWireFormatTests {
         let nan = Message(type: .data, path: ["a"], data: SampleTree(value: .double(.nan)))
         let infinity = Message(type: .data, path: ["a"], data: SampleTree(value: .list([.double(-.infinity)])))
         let cases: [(any MessageEncoding, Message, String)] = [
-            (JsonEncoding(), nan, #"{"path":["a"],"type":"double","value":"nan"}"#),
-            (CompactJsonEncoding(), nan, #"{"p":["a"],"h":2,"v":"nan"}"#),
-            (JsonEncoding(), infinity, #"{"path":["a"],"type": "list","value":["double","-inf"]}"#),
-            (CompactJsonEncoding(), infinity, #"{"p":["a"],"h":6,"v":[2,"-inf"]}"#),
+            (JsonMessageEncoding(), nan, #"{"path":["a"],"type":"double","value":"nan"}"#),
+            (CompactJsonMessageEncoding(), nan, #"{"p":["a"],"h":2,"v":"nan"}"#),
+            (JsonMessageEncoding(), infinity, #"{"path":["a"],"type": "list","value":["double","-inf"]}"#),
+            (CompactJsonMessageEncoding(), infinity, #"{"p":["a"],"h":6,"v":[2,"-inf"]}"#),
         ]
         for (encoding, message, expected) in cases {
             let object = try JSONSerialization.jsonObject(with: encoding.encode(message)) as? NSDictionary
@@ -384,7 +384,7 @@ struct JsonWireFormatTests {
         }
         // Finite values are encoded as JSON numbers without type
         let message = Message(type: .data, path: [], data: SampleTree(value: .double(double)))
-        let object = try JSONSerialization.jsonObject(with: JsonEncoding().encode(message)) as? NSDictionary
+        let object = try JSONSerialization.jsonObject(with: JsonMessageEncoding().encode(message)) as? NSDictionary
         #expect(object?["type"] == nil)
         #expect(object?["value"] is NSNumber)
     }
@@ -411,7 +411,7 @@ struct JsonWireFormatTests {
         #expect(isSame(try value(#"{"type": "double", "value": \#(number)}"#), expected))
         #expect(isSame(try value(#"{"value": ["double", \#(number)], "type": "list"}"#)?.listValue?.first, expected))
         #expect(isSame(try value(#"{"type": "map", "value": ["x", "double", \#(number)]}"#)?.mapValue?["x"], expected))
-        let compact = try CompactJsonEncoding().decode(Data(#"{"h": 2, "v": \#(number)}"#.utf8))
+        let compact = try CompactJsonMessageEncoding().decode(Data(#"{"h": 2, "v": \#(number)}"#.utf8))
         #expect(isSame(compact.data.samples.first?.value, expected))
     }
 
@@ -435,7 +435,7 @@ struct JsonWireFormatTests {
         #expect(try value(#"{"type": "integer", "value": \#(number)}"#) == .integer(expected))
         #expect(try value(#"{"value": ["integer", \#(number)], "type": "list"}"#) == .list([.integer(expected)]))
         #expect(try value(#"{"type": "map", "value": ["x", "integer", \#(number)]}"#) == .map(["x": .integer(expected)]))
-        let compact = try CompactJsonEncoding().decode(Data(#"{"h": 1, "v": \#(number)}"#.utf8))
+        let compact = try CompactJsonMessageEncoding().decode(Data(#"{"h": 1, "v": \#(number)}"#.utf8))
         #expect(compact.data.samples.first?.value == .integer(expected))
     }
 
@@ -461,7 +461,7 @@ struct JsonWireFormatTests {
         #"{"v": [99999999999999999999, 1]}"#,
     ])
     func compactTagOverflow(_ json: String) {
-        #expect(throws: DecodingError.self) { try CompactJsonEncoding().decode(Data(json.utf8)) }
+        #expect(throws: DecodingError.self) { try CompactJsonMessageEncoding().decode(Data(json.utf8)) }
     }
 
     @Test("Non-finite timestamps are rejected", arguments: [Double.nan, .infinity, -.infinity])
