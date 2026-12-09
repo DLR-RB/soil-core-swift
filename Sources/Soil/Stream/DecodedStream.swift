@@ -17,6 +17,9 @@ public actor DecodedStream {
     /// The logger to receive encoding errors
     private var log: (any Logger)?
 
+    /// The queue of received byte chunks, processed in order by a single consumer task
+    private let incoming: AsyncStream<ReceivedBytes>.Continuation
+
     /**
      Wrap a binary stream with framing.
      - Parameter stream: The binary stream to apply the framing to
@@ -28,7 +31,23 @@ public actor DecodedStream {
         self.stream = stream
         self.log = logger
 
+        let (chunks, incoming) = AsyncStream.makeStream(of: ReceivedBytes.self)
+        self.incoming = incoming
+
+        // Process the chunks sequentially, since the framing requires the bytes in order.
+        // The task only weakly references the actor, and ends when the queue is finished.
+        Task { [weak self] in
+            for await chunk in chunks {
+                guard let self else { return }
+                await self.didReceive(bytes: chunk.bytes)
+            }
+        }
+
         await stream.setReceiver(self).wait()
+    }
+
+    deinit {
+        incoming.finish()
     }
 
     /**
@@ -55,11 +74,17 @@ extension DecodedStream: StreamReceiver {
      Process received bytes from the stream.
 
      Each call to this function can contain an arbitrary number of bytes.
+     The bytes are processed in the order of the calls, even if the returned requests are not awaited.
      - Parameter bytes: The received bytes to process
+     - Returns: A request which completes once the bytes are processed and the contained frames are delivered.
      */
+    @discardableResult
     public nonisolated func accept(bytes: [UInt8]) -> any Request {
-        AsyncRequest {
-            await self.didReceive(bytes: bytes)
+        let (processed, completion) = AsyncStream.makeStream(of: Void.self)
+        // Enqueue synchronously to preserve the call order
+        incoming.yield(ReceivedBytes(bytes: bytes, completion: completion))
+        return AsyncRequest {
+            for await _ in processed { }
         }
     }
 
@@ -123,10 +148,37 @@ extension DecodedStream: Connection {
 
     @discardableResult
     public nonisolated func close() -> any Request {
-        stream.close()
+        // Process the already received bytes, but ignore any further bytes
+        incoming.finish()
+        return stream.close()
     }
 
     public func onClose(perform block: @escaping @Sendable () -> Void) async {
         await stream.onClose(perform: block)
+    }
+}
+
+/**
+ A chunk of bytes received from the stream, waiting to be processed.
+
+ The completion is signaled when the chunk is released, which happens after processing,
+ or when the chunk is dropped because the connection was closed or deallocated.
+ This ensures that requests waiting for the chunk always complete.
+ */
+private final class ReceivedBytes: Sendable {
+
+    /// The received bytes
+    let bytes: [UInt8]
+
+    /// The continuation to finish when the chunk was handled
+    private let completion: AsyncStream<Void>.Continuation
+
+    init(bytes: [UInt8], completion: AsyncStream<Void>.Continuation) {
+        self.bytes = bytes
+        self.completion = completion
+    }
+
+    deinit {
+        completion.finish()
     }
 }

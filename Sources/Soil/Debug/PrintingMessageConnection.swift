@@ -63,7 +63,7 @@ extension PrintingMessageConnection: MessageReceiver {
     }
 
     private func acceptInternal(message: Message) async {
-        print("Out: \(message)")
+        print("In: \(message)")
         guard let receiver else {
             return
         }
