@@ -14,6 +14,9 @@ public actor DecodedStream {
     /// The receiver getting decoded messages
     private weak var receiver: (any FrameReceiver)?
 
+    /// The frames received before the first receiver was set
+    private var pending: ReceiverBuffer<Data>
+
     /// The logger to receive encoding errors
     private var log: (any Logger)?
 
@@ -25,11 +28,14 @@ public actor DecodedStream {
      - Parameter stream: The binary stream to apply the framing to
      - Parameter framing: The framing used for the stream
      - Parameter logger: The logger for encoding errors
+     - Parameter pendingMessageLimit: The maximum number of frames buffered until the first receiver is set.
+     Further frames are dropped. Set to `0` to disable buffering.
      */
-    public init(wrapping stream: any StreamConnection, framing: any StreamFraming, logger: (any Logger)? = nil) async {
+    public init(wrapping stream: any StreamConnection, framing: any StreamFraming, logger: (any Logger)? = nil, pendingMessageLimit: Int = 100) async {
         self.framing = framing
         self.stream = stream
         self.log = logger
+        self.pending = ReceiverBuffer(limit: pendingMessageLimit)
 
         let (chunks, incoming) = AsyncStream.makeStream(of: ReceivedBytes.self)
         self.incoming = incoming
@@ -76,7 +82,8 @@ extension DecodedStream: StreamReceiver {
      Each call to this function can contain an arbitrary number of bytes.
      The bytes are processed in the order of the calls, even if the returned requests are not awaited.
      - Parameter bytes: The received bytes to process
-     - Returns: A request which completes once the bytes are processed and the contained frames are delivered.
+     - Returns: A request which completes once the bytes are processed and the contained frames are delivered,
+     or buffered if no receiver was set yet.
      */
     @discardableResult
     public nonisolated func accept(bytes: [UInt8]) -> any Request {
@@ -90,14 +97,43 @@ extension DecodedStream: StreamReceiver {
 
     private func didReceive(bytes: [UInt8]) async {
         let messages = await framing.processStreamBytes(bytes)
-        if messages.isEmpty {
+        for message in messages {
+            await deliver(frame: Data(message))
+        }
+    }
+
+    /**
+     Forward a frame to the receiver, or buffer it until the first receiver is set.
+     */
+    private func deliver(frame: Data) async {
+        if pending.isBuffering {
+            if !pending.append(frame), pending.droppedCount == 1 {
+                log?.warning("No receiver set and buffer full, dropping frames")
+            }
             return
         }
         guard let receiver else {
             return
         }
-        for message in messages {
-            await receiver.accept(frame: Data(message)).wait()
+        await receiver.accept(frame: frame).wait()
+    }
+
+    /**
+     Deliver the frames received before the first receiver was set.
+
+     Frames arriving during delivery are buffered as well, so that all frames are delivered in order.
+     */
+    private func deliverPendingFrames() async {
+        if pending.droppedCount > 0 {
+            log?.warning("Dropped \(pending.droppedCount) frames received before the receiver was set")
+        }
+        while let frame = pending.next() {
+            guard let receiver else {
+                // Receiver was removed during delivery
+                pending.discardAll()
+                return
+            }
+            await receiver.accept(frame: frame).wait()
         }
     }
 }
@@ -122,7 +158,11 @@ extension DecodedStream: FrameDistributor {
 
     /**
      Set the receiver for messages produced by this connection.
+
+     Frames received before the first receiver is set are buffered (up to a limit),
+     and delivered to the first receiver.
      - Parameter receiver: The receiver of the messages coming in over this connection.
+     - Returns: A request which completes once the receiver is set, and any buffered frames are delivered.
      */
     @discardableResult
     public nonisolated func setReceiver(_ receiver: (any FrameReceiver)?) -> any Request {
@@ -131,8 +171,12 @@ extension DecodedStream: FrameDistributor {
         }
     }
 
-    private func set(receiver: (any FrameReceiver)?) {
+    private func set(receiver: (any FrameReceiver)?) async {
         self.receiver = receiver
+        guard receiver != nil, pending.beginDelivery() else {
+            return
+        }
+        await deliverPendingFrames()
     }
 
     public func getReceiver() async -> (any FrameReceiver)? {

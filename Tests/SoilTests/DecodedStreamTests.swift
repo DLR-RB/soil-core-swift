@@ -48,6 +48,172 @@ struct DecodedStreamTests {
         await after.wait()
         #expect(await receiver.frames == [Data([1, 2, 3])])
     }
+
+    @Test("Frames received before setting a receiver are delivered to the first receiver")
+    func buffersFramesUntilReceiverIsSet() async throws {
+        let frames = (0..<50).map { [UInt8($0)] }
+        let decoded = await DecodedStream(wrapping: SilentStream(), framing: SyncByteLengthFraming(syncBytes: sync))
+        for frame in frames {
+            await decoded.accept(bytes: try await encode(frame)).wait()
+        }
+
+        let receiver = RecordingFrameReceiver()
+        await decoded.setReceiver(receiver).wait()
+
+        #expect(await receiver.frames == frames.map { Data($0) })
+    }
+
+    @Test("Frames received while delivering buffered frames stay in order")
+    func ordersFramesDuringDelivery() async throws {
+        let frames = (0..<100).map { [UInt8($0)] }
+        let decoded = await DecodedStream(wrapping: SilentStream(), framing: SyncByteLengthFraming(syncBytes: sync))
+        for frame in frames[..<50] {
+            await decoded.accept(bytes: try await encode(frame)).wait()
+        }
+
+        // Set the receiver and continue receiving without waiting
+        let receiver = RecordingFrameReceiver()
+        let setRequest = decoded.setReceiver(receiver)
+        var requests: [any Request] = []
+        for frame in frames[50...] {
+            requests.append(decoded.accept(bytes: try await encode(frame)))
+        }
+        await setRequest.wait()
+        await requests.last?.wait()
+
+        #expect(await receiver.frames == frames.map { Data($0) })
+    }
+
+    @Test("Frames exceeding the buffer limit are dropped")
+    func dropsFramesBeyondLimit() async throws {
+        let frames = (0..<150).map { [UInt8($0)] }
+        let decoded = await DecodedStream(wrapping: SilentStream(), framing: SyncByteLengthFraming(syncBytes: sync))
+        for frame in frames {
+            await decoded.accept(bytes: try await encode(frame)).wait()
+        }
+
+        let receiver = RecordingFrameReceiver()
+        await decoded.setReceiver(receiver).wait()
+
+        #expect(await receiver.frames == frames.prefix(100).map { Data($0) })
+    }
+
+    @Test("Frames are not buffered after the receiver is removed")
+    func noBufferingAfterRemovingReceiver() async throws {
+        let decoded = await DecodedStream(wrapping: SilentStream(), framing: SyncByteLengthFraming(syncBytes: sync))
+        let first = RecordingFrameReceiver()
+        await decoded.setReceiver(first).wait()
+        await decoded.accept(bytes: try await encode([1])).wait()
+
+        await decoded.setReceiver(nil).wait()
+        await decoded.accept(bytes: try await encode([2])).wait()
+
+        let second = RecordingFrameReceiver()
+        await decoded.setReceiver(second).wait()
+        await decoded.accept(bytes: try await encode([3])).wait()
+
+        #expect(await first.frames == [Data([1])])
+        #expect(await second.frames == [Data([3])])
+    }
+
+    @Test("The buffer limit is configurable", arguments: [0, 5])
+    func configurableLimit(limit: Int) async throws {
+        let frames = (0..<10).map { [UInt8($0)] }
+        let decoded = await DecodedStream(wrapping: SilentStream(), framing: SyncByteLengthFraming(syncBytes: sync), pendingMessageLimit: limit)
+        for frame in frames {
+            await decoded.accept(bytes: try await encode(frame)).wait()
+        }
+
+        let receiver = RecordingFrameReceiver()
+        await decoded.setReceiver(receiver).wait()
+
+        #expect(await receiver.frames == frames.prefix(limit).map { Data($0) })
+    }
+
+    private func encode(_ frame: [UInt8]) async throws -> [UInt8] {
+        try await SyncByteLengthFraming(syncBytes: sync).encodeForStream(frame)
+    }
+}
+
+@Suite("Decoded connection")
+struct DecodedConnectionTests {
+
+    @Test("Messages received before setting a receiver are delivered to the first receiver")
+    func buffersMessagesUntilReceiverIsSet() async throws {
+        let encoding = JsonMessageEncoding()
+        let messages = (0..<10).map { Message.include(["\($0)"]) }
+        let connections = await BidirectionalConnection()
+        let decoded = await DecodedConnection(wrapping: connections.one, encoding: encoding)
+        for message in messages {
+            await decoded.accept(frame: try encoding.encode(message)).wait()
+        }
+
+        let receiver = RecordingMessageReceiver()
+        await decoded.setReceiver(receiver).wait()
+
+        #expect(await receiver.messages == messages)
+    }
+
+    @Test("Message splitter respects the configured buffer limit")
+    func splitterLimit() async throws {
+        let messages = (0..<10).map { Message.include(["\($0)"]) }
+        let connections = await BidirectionalConnection()
+        let splitter = await DataMessageSplitter(wrapping: connections.one.apply(encoding: JsonMessageEncoding()), pendingMessageLimit: 3)
+        for message in messages {
+            await splitter.accept(message: message).wait()
+        }
+
+        let receiver = RecordingMessageReceiver()
+        await splitter.setReceiver(receiver).wait()
+
+        #expect(await receiver.messages == Array(messages.prefix(3)))
+    }
+
+    @Test("Message splitter does not retain its receiver")
+    func splitterHoldsReceiverWeakly() async throws {
+        let connections = await BidirectionalConnection()
+        let splitter = await DataMessageSplitter(wrapping: connections.one.apply(encoding: JsonMessageEncoding()))
+        weak var weakReceiver: RecordingMessageReceiver?
+        do {
+            let receiver = RecordingMessageReceiver()
+            weakReceiver = receiver
+            await splitter.setReceiver(receiver).wait()
+        }
+        #expect(weakReceiver == nil)
+        #expect(await splitter.getReceiver() == nil)
+    }
+
+    @Test("Message splitter delivers buffered messages to the first receiver")
+    func splitterBuffersMessages() async throws {
+        let messages = (0..<10).map { Message.include(["\($0)"]) }
+        let connections = await BidirectionalConnection()
+        let splitter = await DataMessageSplitter(wrapping: connections.one.apply(encoding: JsonMessageEncoding()))
+        for message in messages {
+            await splitter.accept(message: message).wait()
+        }
+
+        let receiver = RecordingMessageReceiver()
+        await splitter.setReceiver(receiver).wait()
+
+        #expect(await receiver.messages == messages)
+    }
+}
+
+/// A message receiver which records all received messages
+private actor RecordingMessageReceiver: MessageReceiver {
+
+    private(set) var messages: [Message] = []
+
+    @discardableResult
+    nonisolated func accept(message: Message) -> any Request {
+        AsyncRequest {
+            await self.record(message)
+        }
+    }
+
+    private func record(_ message: Message) {
+        messages.append(message)
+    }
 }
 
 /// A stream connection which never delivers any bytes by itself

@@ -61,10 +61,18 @@ await remote.include(["a", "b"], depth: 0).wait()
 
 Transport is layered. A raw ``Connection`` carries bytes, which can be:
 
-1. **Framed** with ``StreamConnection/apply(framing:logger:)`` to split a byte stream into frames
+1. **Framed** with ``StreamConnection/apply(framing:logger:pendingMessageLimit:)`` to split a byte stream into frames
    (e.g. ``SyncByteLengthFraming``).
-2. **Decoded** with ``FrameConnection/apply(encoding:logger:)`` to turn frames into ``Message`` values
+2. **Decoded** with ``FrameConnection/apply(encoding:logger:pendingMessageLimit:)`` to turn frames into ``Message`` values
    (e.g. ``JsonMessageEncoding``, ``CompactJsonMessageEncoding`` or ``BinaryMessageEncoding``).
 
-``StreamConnection/apply(framing:encoding:logger:)`` combines both steps,
-and ``DecodedConnection/init(wrapping:encoding:logger:)`` decodes an existing ``FrameConnection``.
+``StreamConnection/apply(framing:encoding:logger:pendingMessageLimit:)`` combines both steps,
+and ``DecodedConnection/init(wrapping:encoding:logger:pendingMessageLimit:)`` decodes an existing ``FrameConnection``.
+
+Each layer registers with the layer below when it is created, while its own receiver is usually set afterwards.
+Frames and messages arriving in between are buffered (up to `pendingMessageLimit`, 100 by default)
+and delivered to the first receiver, so that no data is lost while the layers are connected.
+Once a receiver was set, removing it (by setting `nil`) drops further data instead of buffering it.
+
+Each layer keeps a strong reference to the layer it wraps, but only a weak reference to its receiver.
+Keep a reference to the outermost component (e.g. ``RemoteObservableStorage``) for as long as the connection is used.
