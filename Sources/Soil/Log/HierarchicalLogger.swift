@@ -24,10 +24,18 @@ public struct HierarchicalLogger: Logger {
     /// The tree node to write the log level
     private let levelNode: StorageNode
 
+    /// The request writing the initial level of a child logger, which must complete before the level is accessed
+    private let initialLevel: (any Request)?
+
     public init(parent: (any Logger)? = nil, node: StorageNode) {
+        self.init(parent: parent, node: node, initialLevel: nil)
+    }
+
+    private init(parent: (any Logger)?, node: StorageNode, initialLevel: (any Request)?) {
         self.parent = parent
         self.logNode = node
         self.levelNode = node.child(named: "level")
+        self.initialLevel = initialLevel
     }
 
     /**
@@ -51,6 +59,8 @@ public struct HierarchicalLogger: Logger {
     @discardableResult
     public nonisolated func setLevel(_ level: LogLevel?) -> any Request {
         AsyncRequest {
+            // Prevent the initial level from overwriting this level
+            await self.initialLevel?.wait()
             if let level {
                 await self.levelNode.set(.string(level.description)).wait()
             } else {
@@ -66,6 +76,7 @@ public struct HierarchicalLogger: Logger {
      then the level of the parent is used.
      */
     public func logLevel() async -> LogLevel {
+        await initialLevel?.wait()
         if let raw = await levelNode.value(as: String.self),
            let level = LogLevel.from(raw) {
             return level
@@ -108,5 +119,20 @@ public struct HierarchicalLogger: Logger {
      */
     public nonisolated func child(_ component: String) -> any Logger {
         HierarchicalLogger(parent: self, node: logNode.child(named: component))
+    }
+
+    /**
+     Creates a child logger under this logger, with a specific log level.
+
+     The level is written to the storage in the background,
+     but the child waits for the level to be stored before it accesses or changes its level.
+     - Parameter component: The subcomponent name
+     - Parameter level: The log level to set for the child
+     - Returns: A new ``Logger`` instance representing the child
+     */
+    public nonisolated func child(_ component: String, level: LogLevel) -> any Logger {
+        let node = logNode.child(named: component)
+        let request = node.child(named: "level").set(.string(level.description))
+        return HierarchicalLogger(parent: self, node: node, initialLevel: request)
     }
 }

@@ -2,25 +2,6 @@ import Foundation
 import Testing
 @testable import Soil
 
-/**
- A receiver that records all received trees synchronously.
- */
-private final class CollectingReceiver: Receiver, @unchecked Sendable {
-
-    private let lock = NSLock()
-
-    private var _received: [(tree: SampleTree, path: Path)] = []
-
-    var received: [(tree: SampleTree, path: Path)] {
-        lock.withLock { _received }
-    }
-
-    func accept(_ tree: SampleTree, for path: Path) -> any Request {
-        lock.withLock { _received.append((tree, path)) }
-        return CompletedRequest()
-    }
-}
-
 /// Create a data message with a single sample, e.g. as part of a response
 private func responseMessage(_ value: Int, at path: Path, id: Int? = 1, count: Int?) -> Message {
     .value(.integer(value), for: path, at: .init(timeIntervalSince1970: Double(value)), inResponseTo: id, withCount: count)
@@ -214,5 +195,61 @@ struct RemoteRequestTests {
         let tree = await task.value
         #expect(tree.samples.count == 1)
         #expect(tree.children.isEmpty)
+    }
+
+    /// Send a request for the interval, respond with samples at times 1 to 5 (and without timestamp), and return the received times
+    private func requestedTimes(from start: Double?, to end: Double?) async throws -> [Double?] {
+        let connection = RecordingMessageConnection()
+        let storage = await RemoteStorage(connection: connection, requestTimeout: 10)
+
+        let task = Task {
+            await storage.tree(for: ["a"], from: start.map(Timestamp.init(timeIntervalSince1970:)), to: end.map(Timestamp.init(timeIntervalSince1970:)), depth: nil, limitPerNode: nil)
+        }
+        let id = try await waitForRequest(on: connection)
+
+        let samples = (1...5).map { Sample(value: .integer($0), timeIntervalSince1970: Double($0)) } + [Sample(value: .integer(0))]
+        await connection.receive(.samples(samples, for: ["a"], inResponseTo: id, totalMessages: 1))
+
+        let tree = await task.value
+        return tree.samples.map { $0.timestamp?.timeIntervalSince1970 }.sorted { ($0 ?? .infinity) < ($1 ?? .infinity) }
+    }
+
+    @Test("Samples outside of the requested interval are dropped")
+    func requestedInterval() async throws {
+        #expect(try await requestedTimes(from: nil, to: nil) == [1, 2, 3, 4, 5, nil])
+        // Start is exclusive
+        #expect(try await requestedTimes(from: 2, to: nil) == [3, 4, 5, nil])
+        // End is inclusive, samples without timestamp are treated as "now"
+        #expect(try await requestedTimes(from: nil, to: 3) == [1, 2, 3])
+        #expect(try await requestedTimes(from: 2, to: 4) == [3, 4])
+        // Reversed interval
+        #expect(try await requestedTimes(from: 4, to: 2) == [2, 3])
+        #expect(try await requestedTimes(from: 3, to: 3) == [])
+    }
+
+    @Test("Responses outside of the requested path or depth are rejected")
+    func requestedPath() async throws {
+        let connection = RecordingMessageConnection()
+        let storage = await RemoteStorage(connection: connection, requestTimeout: 10)
+
+        let task = Task {
+            await storage.tree(for: ["a"], from: nil, to: nil, depth: 1, limitPerNode: nil)
+        }
+        let id = try await waitForRequest(on: connection)
+
+        // Wrong path
+        await connection.receive(responseMessage(1, at: ["b"], id: id, count: 2))
+        // Too deep
+        await connection.receive(responseMessage(2, at: ["a", "b", "c"], id: id, count: 2))
+        // Deeper parts of the tree are dropped
+        let tree = SampleTree(value: .integer(3), children: ["c": SampleTree(value: .integer(4))])
+        await connection.receive(.tree(tree, for: ["a", "b"], inResponseTo: id, totalMessages: 2))
+        await connection.receive(responseMessage(5, at: ["a"], id: id, count: 2))
+
+        let result = await task.value
+        #expect(result.currentValue == .integer(5))
+        #expect(result.children.keys.sorted() == ["b"])
+        #expect(result.children["b"]?.currentValue == .integer(3))
+        #expect(result.children["b"]?.children.isEmpty == true)
     }
 }

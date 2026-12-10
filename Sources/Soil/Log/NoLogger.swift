@@ -16,6 +16,11 @@ public actor NoLogger: Logger {
     /// Create a logger that ignores all messages
     public init() { }
 
+    /// Create a logger with an initial level
+    private init(level: LogLevel) {
+        self.level = level
+    }
+
     /**
      Set the filtering level for this logger.
 
@@ -63,5 +68,17 @@ public actor NoLogger: Logger {
      */
     public nonisolated func child(_ component: String) -> any Logger {
         NoLogger()
+    }
+
+    /**
+     Creates a child logger under this logger.
+
+     The level is applied directly when the child is created.
+     - Parameter component: The subcomponent name
+     - Parameter level: The log level to set for the child
+     - Returns: A new ``NoLogger`` instance representing the child
+     */
+    public nonisolated func child(_ component: String, level: LogLevel) -> any Logger {
+        NoLogger(level: level)
     }
 }

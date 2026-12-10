@@ -2,26 +2,6 @@ import Testing
 import Foundation
 @testable import Soil
 
-private actor TestMessageReceiver: MessageReceiver {
-
-    private(set) var messages: [Message] = []
-
-    @discardableResult
-    public nonisolated func accept(message: Message) -> any Request {
-        AsyncRequest {
-            await self.didReceive(message: message)
-        }
-    }
-
-    private func didReceive(message: Message) {
-        messages.append(message)
-    }
-
-    func getCount() -> Int {
-        messages.count
-    }
-}
-
 /// A tree with samples on several levels
 private let testTree = SampleTree(
     samples: [.init(value: .string("a"), timeIntervalSince1970: 1)],
@@ -44,7 +24,7 @@ struct MessageSplitterTests {
         let connections = await BidirectionalConnection()
         let connection = await connections.one.apply(encoding: JsonMessageEncoding())
         let receivingConnection = await connections.two.apply(encoding: JsonMessageEncoding())
-        let receiver = TestMessageReceiver()
+        let receiver = RecordingMessageReceiver()
         await receivingConnection.setReceiver(receiver).wait()
 
         let splitter = await DataMessageSplitter(wrapping: connection)
@@ -64,7 +44,7 @@ struct MessageSplitterTests {
         let connections = await BidirectionalConnection()
         let connection = await connections.one.apply(encoding: JsonMessageEncoding())
         let receivingConnection = await connections.two.apply(encoding: JsonMessageEncoding())
-        let receiver = TestMessageReceiver()
+        let receiver = RecordingMessageReceiver()
         await receivingConnection.setReceiver(receiver).wait()
 
         let splitter = await DataMessageSplitter(wrapping: connection)
@@ -81,7 +61,7 @@ struct MessageSplitterTests {
         let connections = await BidirectionalConnection()
         let connection = await connections.one.apply(encoding: JsonMessageEncoding())
         let receivingConnection = await connections.two.apply(encoding: JsonMessageEncoding())
-        let receiver = TestMessageReceiver()
+        let receiver = RecordingMessageReceiver()
         await receivingConnection.setReceiver(receiver).wait()
 
         let splitter = await DataMessageSplitter(wrapping: connection)
@@ -103,7 +83,7 @@ struct MessageSplitterTests {
         let connections = await BidirectionalConnection()
         let connection = await connections.one.apply(encoding: JsonMessageEncoding())
         let receivingConnection = await connections.two.apply(encoding: JsonMessageEncoding())
-        let receiver = TestMessageReceiver()
+        let receiver = RecordingMessageReceiver()
         await receivingConnection.setReceiver(receiver).wait()
 
         let splitter = await DataMessageSplitter(wrapping: connection)

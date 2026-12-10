@@ -199,23 +199,6 @@ struct DecodedConnectionTests {
     }
 }
 
-/// A message receiver which records all received messages
-private actor RecordingMessageReceiver: MessageReceiver {
-
-    private(set) var messages: [Message] = []
-
-    @discardableResult
-    nonisolated func accept(message: Message) -> any Request {
-        AsyncRequest {
-            await self.record(message)
-        }
-    }
-
-    private func record(_ message: Message) {
-        messages.append(message)
-    }
-}
-
 /// A stream connection which never delivers any bytes by itself
 private actor SilentStream: StreamConnection {
 

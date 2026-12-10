@@ -199,6 +199,11 @@ public protocol Logger: Sendable {
      - Parameter component: The subcomponent name
      - Parameter level: The log level to set for the child
      - Returns: A new ``Logger`` instance representing the child
+     - Note: The default implementation creates the child with ``child(_:)``, and then calls ``setLevel(_:)``
+       without waiting for the returned request to complete.
+       For loggers which apply the level asynchronously (e.g. actors), the child may still use its previous level
+       for a short time after it is returned.
+       Implementations can override this function to create the child with the level already applied.
      */
     func child(_ component: String, level: LogLevel) -> any Logger
 }
@@ -383,7 +388,12 @@ extension Logger {
 
      - Parameter component: The subcomponent name
      - Parameter level: The log level to set for the child
-     - Returns: A new `Logger`` instance representing the child
+     - Returns: A new ``Logger`` instance representing the child
+     - Note: The child is created with ``child(_:)``, and the level is set with ``setLevel(_:)``
+       without waiting for the returned request to complete.
+       For loggers which apply the level asynchronously (e.g. actors), the child may still use its previous level
+       for a short time after it is returned.
+       Implementations can override this function to create the child with the level already applied.
      */
     public func child(_ component: String, level: LogLevel) -> any Logger {
         let c = child(component)
