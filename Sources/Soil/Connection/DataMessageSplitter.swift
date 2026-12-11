@@ -102,7 +102,10 @@ public actor DataMessageSplitter {
     private let connection: MessageConnection
 
     /// The original receiver of the incoming messages
-    private var receiver: (any MessageReceiver)?
+    private weak var receiver: (any MessageReceiver)?
+
+    /// The messages received before the first receiver was set
+    private var pending: ReceiverBuffer<Message>
 
     /// The logger for internal errors
     private var log: Logger?
@@ -117,9 +120,14 @@ public actor DataMessageSplitter {
     /**
      Wrap a connection to transmit responses as simple value messages.
      - Parameter connection: The connection for which to split outgoing messages
+     - Parameter logger: The logger for internal errors
+     - Parameter pendingMessageLimit: The maximum number of incoming messages buffered until the first receiver is set.
+     Further incoming messages are dropped. Set to `0` to disable buffering.
      */
-    public init(wrapping connection: MessageConnection) async {
+    public init(wrapping connection: MessageConnection, logger: Logger? = nil, pendingMessageLimit: Int = 100) async {
         self.connection = connection
+        self.log = logger
+        self.pending = ReceiverBuffer(limit: pendingMessageLimit)
         await connection.setReceiver(self).wait()
     }
 
@@ -233,7 +241,11 @@ extension DataMessageSplitter: MessageDistributor {
 
     /**
      Set the receiver for messages coming in over this connection.
+
+     Messages received before the first receiver is set are buffered (up to a limit),
+     and delivered to the first receiver.
      - Parameter receiver: The receiver of incoming messages.
+     - Returns: A request which completes once the receiver is set, and any buffered messages are delivered.
      */
     @discardableResult
     public nonisolated func setReceiver(_ receiver: (any MessageReceiver)?) -> any Request {
@@ -244,6 +256,10 @@ extension DataMessageSplitter: MessageDistributor {
 
     private func set(receiver: (any MessageReceiver)?) async {
         self.receiver = receiver
+        guard receiver != nil, pending.beginDelivery() else {
+            return
+        }
+        await deliverPendingMessages()
     }
 
     public func getReceiver() async -> (any MessageReceiver)? {
@@ -301,6 +317,12 @@ extension DataMessageSplitter: MessageReceiver {
     }
 
     private func didReceive(message: Message) async {
+        if pending.isBuffering {
+            if !pending.append(message), pending.droppedCount == 1 {
+                log?.warning("No receiver set and buffer full, dropping messages")
+            }
+            return
+        }
         guard let receiver else {
             if shouldWarnAboutMissingReceiver {
                 log?.warning("No receiver for message")
@@ -310,5 +332,24 @@ extension DataMessageSplitter: MessageReceiver {
         }
         shouldWarnAboutMissingReceiver = true // Reset flag
         await receiver.accept(message: message).wait()
+    }
+
+    /**
+     Deliver the messages received before the first receiver was set.
+
+     Messages arriving during delivery are buffered as well, so that all messages are delivered in order.
+     */
+    private func deliverPendingMessages() async {
+        if pending.droppedCount > 0 {
+            log?.warning("Dropped \(pending.droppedCount) messages received before the receiver was set")
+        }
+        while let message = pending.next() {
+            guard let receiver else {
+                // Receiver was removed during delivery
+                pending.discardAll()
+                return
+            }
+            await receiver.accept(message: message).wait()
+        }
     }
 }

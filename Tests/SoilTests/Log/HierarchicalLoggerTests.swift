@@ -204,4 +204,26 @@ struct HierarchicalLoggerTests {
         await logger.setLevel(nil).wait()
         #expect(await logger.logLevel() == .error)
     }
+
+    @Test("Child logger with level", arguments: 0..<20)
+    func childWithLevel(iteration: Int) async {
+        let storage = InMemoryStorage()
+        let parent: Logger = HierarchicalLogger(storage: storage)
+        let child = parent.child("child", level: .debug)
+        // The level is available immediately
+        #expect(await child.logLevel() == .debug)
+        #expect(await parent.logLevel() == .warning)
+        #expect(await storage.currentValue(for: ["child", "level"]) == .string(LogLevel.debug.description))
+    }
+
+    @Test("Child logger with level: Change level", arguments: 0..<20)
+    func childWithLevelChange(iteration: Int) async {
+        let storage = InMemoryStorage()
+        let parent: Logger = HierarchicalLogger(storage: storage)
+        let child = parent.child("child", level: .debug)
+        // The initial level must not overwrite the new level
+        await child.setLevel(.error).wait()
+        #expect(await child.logLevel() == .error)
+    }
 }
+
