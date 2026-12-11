@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.0.1
+
+- Fixes CI builds
+- Ensures byte streams are processed in order
+- Buffer data until receiver is set
+- Restructure and extend tests
+
 ## 1.0.0
 
 The first release of the SOIL core implementation in Swift.
