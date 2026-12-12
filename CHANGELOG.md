@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 1.0.2
+
+- Fixes an issue with dropped messages when hosting components
+
 ## 1.0.1
 
 - Fixes CI builds
