@@ -26,8 +26,11 @@ public actor HostedObservableStorage {
     public init(host observable: any Observable & Storage, through connection: any MessageConnection) async {
         // Note: Currently incoming data will be echoed back if the remote subscribes to the path
         // This could lead to infinite loops
-        self.observable = await .init(hosting: observable, through: connection)
-        self.storage = await .init(hosting: observable, through: connection)
+        // The parts must not register as receivers of the connection,
+        // since a connection may deliver held messages to the first receiver,
+        // which would drop all messages not handled by that part.
+        self.observable = await .init(hosting: observable, through: connection, receivingFromConnection: false)
+        self.storage = await .init(hosting: observable, through: connection, receivingFromConnection: false)
 
         // Receive messages in this class, and redistribute to the parts
         await connection.setReceiver(self).wait()
