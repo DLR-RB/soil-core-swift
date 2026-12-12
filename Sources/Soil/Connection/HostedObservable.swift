@@ -16,11 +16,25 @@ public actor HostedObservable {
      - Parameter connection: The connection to use for hosting
      */
     public init(hosting observable: any Observable, through connection: any MessageConnection) async {
+        await self.init(hosting: observable, through: connection, receivingFromConnection: true)
+    }
+
+    /**
+     Create hosting for an observable over a connection.
+     - Parameter observable: The component to expose
+     - Parameter connection: The connection to use for hosting
+     - Parameter receivingFromConnection: Set to `false` if the messages of the connection are delivered by another receiver.
+       This prevents intermediate receivers being set on the connection,
+       which would receive messages held by the connection (e.g. for ``HostedObservableStorage``).
+     */
+    init(hosting observable: any Observable, through connection: any MessageConnection, receivingFromConnection: Bool) async {
         self.observable = observable
         self.connection = connection
 
         // Register to receive messages from the component
-        await connection.setReceiver(self).wait()
+        if receivingFromConnection {
+            await connection.setReceiver(self).wait()
+        }
         await observable.setReceiver(self).wait()
     }
 

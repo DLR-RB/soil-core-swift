@@ -24,11 +24,25 @@ public actor HostedStorage {
      - Parameter connection: The connection over which the storage should be accessible.
      */
     public init(hosting storage: any Storage, through connection: any MessageConnection) async {
+        await self.init(hosting: storage, through: connection, receivingFromConnection: true)
+    }
+
+    /**
+     Create a hosted storage.
+     - Parameter storage: The storage to expose
+     - Parameter connection: The connection over which the storage should be accessible.
+     - Parameter receivingFromConnection: Set to `false` if the messages of the connection are delivered by another receiver.
+       This prevents intermediate receivers being set on the connection,
+       which would receive messages held by the connection (e.g. for ``HostedObservableStorage``).
+     */
+    init(hosting storage: any Storage, through connection: any MessageConnection, receivingFromConnection: Bool) async {
         self.storage = storage
         self.connection = connection
 
         // Register to receive messages from the component
-        await connection.setReceiver(self).wait()
+        if receivingFromConnection {
+            await connection.setReceiver(self).wait()
+        }
     }
 
     /**
