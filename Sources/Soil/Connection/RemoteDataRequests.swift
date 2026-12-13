@@ -54,28 +54,33 @@ final class RemoteDataRequests {
 
     /**
      Process a received message and update a matching request.
-     - Parameter message: The message to process
-     - Returns: `true`, if a matching request was updated.
+     - Parameter response: The message to process
+     - Returns: The updated request, if it is still waiting for further messages.
+       `nil`, if the message doesn't belong to an active request, doesn't match it, or completed it.
      */
     @discardableResult
-    func didReceive(_ response: Message) -> Bool {
+    func didReceive(_ response: Message) -> DataRequest? {
         guard let id = response.id else {
             // No request id, so we ignore the message
-            return false
+            return nil
         }
         guard let request = activeRequests[id] else {
             // No active request, so we ignore the message
-            return false
+            return nil
         }
 
-        request.update(with: response)
+        guard request.update(with: response) else {
+            // The message doesn't match the request
+            return nil
+        }
 
         // Remove request if completed
         if request.hasReceivedAllExpectedMessages {
             activeRequests[id] = nil
             request.finish()
+            return nil
         }
-        return true
+        return request
     }
 
     /**
@@ -93,6 +98,20 @@ final class RemoteDataRequests {
         // so that late responses can't finish it a second time
         request.finish()
         return true
+    }
+
+    /**
+     Complete an active request after its idle timeout.
+     - Parameter id: The id of the request
+     - Parameter generation: The generation of the idle timeout, to ignore timeouts which were replaced
+     - Returns: `true`, if the request was found and completed.
+     */
+    @discardableResult
+    func reachedIdleTimeout(request id: Int, generation: Int) -> Bool {
+        guard let request = activeRequests[id], request.idleTimeoutGeneration == generation else {
+            return false
+        }
+        return cancel(request: id)
     }
 
     /// The number of currently active requests

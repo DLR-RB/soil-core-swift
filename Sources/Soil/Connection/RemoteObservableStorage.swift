@@ -1,3 +1,5 @@
+import Foundation
+
 
 /**
  Connect to a remote component that provides storage and observation.
@@ -20,13 +22,16 @@ public actor RemoteObservableStorage {
     /**
      Create a connection to an observable storage over a connection.
      - Parameter connection: The connection where the component is hosted.
+     - Parameter requestTimeout: The number of seconds to wait for each request
+     - Parameter idleTimeout: The number of seconds to wait for further messages of a response,
+       if the received messages contain no `count`. Choose a larger value for connections with a high latency.
      */
-    public init(connection: any MessageConnection) async {
+    public init(connection: any MessageConnection, requestTimeout: TimeInterval = 30.0, idleTimeout: TimeInterval = 1.0) async {
         // The parts must not register as receivers of the connection,
         // since a connection may deliver held messages to the first receiver,
         // which would drop all messages not handled by that part.
         observable = await .init(connection: connection, receivingFromConnection: false)
-        storage = await .init(connection: connection, receivingFromConnection: false)
+        storage = await .init(connection: connection, requestTimeout: requestTimeout, idleTimeout: idleTimeout, receivingFromConnection: false)
 
         await connection.setReceiver(self).wait()
     }

@@ -151,6 +151,34 @@ struct MessageSplitterTests {
         #expect(await receiver.getCount() == 2)
     }
 
+    @Test("Responses without count are sent after the idle timeout")
+    func responseWithoutCount() async throws {
+        let connections = await BidirectionalConnection()
+        let connection = await connections.one.apply(encoding: JsonMessageEncoding())
+        let receivingConnection = await connections.two.apply(encoding: JsonMessageEncoding())
+        let receiver = RecordingMessageReceiver()
+        await receivingConnection.setReceiver(receiver).wait()
+
+        let splitter = await DataMessageSplitter(wrapping: connection, responseTimeout: 10, idleTimeout: 0.3)
+
+        let path: Path = ["xyz"]
+        await splitter.send(message: .tree(testTree.children["b"]!, for: path + ["b"], inResponseTo: 9)).wait()
+        await splitter.send(message: .tree(testTree.children["d"]!, for: path + ["d"], inResponseTo: 9)).wait()
+        // Not sent with the first message, since more messages may follow
+        #expect(await receiver.getCount() == 0)
+
+        try await Task.sleep(nanoseconds: 600_000_000)
+        let messages = await receiver.messages
+        #expect(messages.count == 3)
+        // All messages form a single response with the correct count
+        #expect(messages.allSatisfy { $0.id == 9 && $0.count == 3 })
+
+        // Late messages of the response are dropped
+        await splitter.send(message: .tree(testTree.children["d"]!, for: path + ["d"], inResponseTo: 9)).wait()
+        try await Task.sleep(nanoseconds: 600_000_000)
+        #expect(await receiver.getCount() == 3)
+    }
+
     @Test("Split responses are collected by the requester")
     func recombineResponse() async throws {
         let storage = InMemoryStorage()

@@ -62,6 +62,17 @@ struct ResponseProgressTests {
         #expect(progress.isComplete)
     }
 
+    @Test("Waiting with unknown count")
+    func unknownCount() {
+        var progress = ResponseProgress()
+        // No message received yet
+        #expect(!progress.isWaitingWithUnknownCount)
+        progress.didReceiveMessage(count: nil)
+        #expect(progress.isWaitingWithUnknownCount)
+        progress.didReceiveMessage(count: 3)
+        #expect(!progress.isWaitingWithUnknownCount)
+    }
+
     @Test("Count of zero completes with the first message")
     func zeroCount() {
         var progress = ResponseProgress()
@@ -143,10 +154,12 @@ struct RemoteRequestTests {
         #expect(tree.totalNumberOfSamples == 3)
     }
 
-    @Test("Responses without count complete after the timeout")
+    @Test("Responses without count complete after the idle timeout")
     func noCount() async throws {
         let connection = RecordingMessageConnection()
-        let storage = await RemoteStorage(connection: connection, requestTimeout: 0.2)
+        let storage = await RemoteStorage(connection: connection, requestTimeout: 10, idleTimeout: 0.2)
+        let clock = ContinuousClock()
+        let start = clock.now
 
         let task = Task {
             await storage.tree(for: ["a"], from: nil, to: nil, depth: nil, limitPerNode: nil)
@@ -158,6 +171,83 @@ struct RemoteRequestTests {
 
         let tree = await task.value
         #expect(tree.samples.count == 2)
+        // Completed by the idle timeout, not the request timeout
+        #expect(clock.now - start < .seconds(5))
+    }
+
+    @Test("Responses without count complete after the request timeout")
+    func noCountRequestTimeout() async throws {
+        let connection = RecordingMessageConnection()
+        let storage = await RemoteStorage(connection: connection, requestTimeout: 0.2, idleTimeout: 10)
+
+        let task = Task {
+            await storage.tree(for: ["a"], from: nil, to: nil, depth: nil, limitPerNode: nil)
+        }
+        let id = try await waitForRequest(on: connection)
+
+        await connection.receive(responseMessage(1, at: ["a"], id: id, count: nil))
+        await connection.receive(responseMessage(2, at: ["a"], id: id, count: nil))
+
+        let tree = await task.value
+        #expect(tree.samples.count == 2)
+    }
+
+    @Test("The idle timeout restarts with each message")
+    func idleTimeoutRestarts() async throws {
+        let connection = RecordingMessageConnection()
+        let storage = await RemoteStorage(connection: connection, requestTimeout: 10, idleTimeout: 0.5)
+
+        let task = Task {
+            await storage.tree(for: ["a"], from: nil, to: nil, depth: nil, limitPerNode: nil)
+        }
+        let id = try await waitForRequest(on: connection)
+
+        // The messages together take longer than the idle timeout, but each arrives within it
+        await connection.receive(responseMessage(1, at: ["a"], id: id, count: nil))
+        try await Task.sleep(for: .milliseconds(300))
+        await connection.receive(responseMessage(2, at: ["a"], id: id, count: nil))
+        try await Task.sleep(for: .milliseconds(300))
+        await connection.receive(responseMessage(3, at: ["a"], id: id, count: nil))
+
+        let tree = await task.value
+        #expect(tree.samples.count == 3)
+    }
+
+    @Test("The idle timeout is not used if the count is known")
+    func idleTimeoutWithCount() async throws {
+        let connection = RecordingMessageConnection()
+        let storage = await RemoteStorage(connection: connection, requestTimeout: 10, idleTimeout: 0.1)
+
+        let task = Task {
+            await storage.tree(for: ["a"], from: nil, to: nil, depth: nil, limitPerNode: nil)
+        }
+        let id = try await waitForRequest(on: connection)
+
+        await connection.receive(responseMessage(1, at: ["a"], id: id, count: 2))
+        try await Task.sleep(for: .milliseconds(300))
+        await connection.receive(responseMessage(2, at: ["a"], id: id, count: 2))
+
+        let tree = await task.value
+        #expect(tree.samples.count == 2)
+    }
+
+    @Test("A count received later replaces the idle timeout")
+    func lateCount() async throws {
+        let connection = RecordingMessageConnection()
+        let storage = await RemoteStorage(connection: connection, requestTimeout: 10, idleTimeout: 0.1)
+
+        let task = Task {
+            await storage.tree(for: ["a"], from: nil, to: nil, depth: nil, limitPerNode: nil)
+        }
+        let id = try await waitForRequest(on: connection)
+
+        await connection.receive(responseMessage(1, at: ["a"], id: id, count: nil))
+        await connection.receive(responseMessage(2, at: ["a"], id: id, count: 3))
+        try await Task.sleep(for: .milliseconds(300))
+        await connection.receive(responseMessage(3, at: ["a"], id: id, count: 3))
+
+        let tree = await task.value
+        #expect(tree.samples.count == 3)
     }
 
     @Test("Late responses after a timeout are ignored")

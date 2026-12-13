@@ -46,6 +46,10 @@ public actor RemoteObservable {
      */
     private func didReceive(data message: Message) {
         // Note: We know that the message is a data message
+        guard message.id == nil else {
+            // Responses to requests are not subscription updates
+            return
+        }
         guard let receiver else {
             return
         }

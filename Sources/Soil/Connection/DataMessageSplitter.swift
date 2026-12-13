@@ -16,14 +16,17 @@ private final class MessageSequence {
      */
     private(set) var messages: [(path: Path, sample: Sample?)] = []
 
-    // The number of messages received for transmission
-    private(set) var received = 0
-
-    // The total number of messages expected for this response
-    private(set) var total = 0
+    /// The number of received and expected messages of the original response
+    private var progress = ResponseProgress()
 
     /// The task that handles the timeout of the response
     var timeout: Task<Void, Never>?
+
+    /// The task that completes the response if no further messages arrive while the expected count is unknown
+    var idleTimeout: Task<Void, Never>?
+
+    /// The number of times the idle timeout was started, to ignore timeouts which were replaced
+    var idleTimeoutGeneration = 0
 
     /// Indicates that the (incomplete) response was already transmitted after a timeout.
     /// Further messages of the response are dropped.
@@ -38,32 +41,13 @@ private final class MessageSequence {
     }
 
     /**
-     Update the expected message count from a response message.
-     */
-    private func update(count: Int?) {
-        if let count, count > total {
-            total = count
-        }
-    }
-
-    private func didReceiveMessage() {
-        received += 1
-        // Ensure that the sequence is marked as complete,
-        // if more messages are received than expected
-        if received > total {
-            total = received
-        }
-    }
-
-    /**
      Add the contents of a response message
      */
     func add(message: Message) {
-        update(count: message.count)
         if !isFlushed {
             add(tree: message.data, path: message.path)
         }
-        didReceiveMessage()
+        progress.didReceiveMessage(count: message.count)
     }
 
     /**
@@ -88,7 +72,23 @@ private final class MessageSequence {
 
     /// Indicate if all messages of the response are available for transmission
     var isComplete: Bool {
-        received == total
+        progress.isComplete
+    }
+
+    /// Indicate if messages were received, but none of them contained a count
+    var isWaitingWithUnknownCount: Bool {
+        progress.isWaitingWithUnknownCount
+    }
+
+    /// A description of the received and expected messages, for log messages
+    var progressDescription: String {
+        "\(progress.receivedMessages) of \(progress.expectedMessages.map(String.init) ?? "unknown") messages"
+    }
+
+    /// Cancel all timeouts of the sequence
+    func cancelTimeouts() {
+        timeout?.cancel()
+        idleTimeout?.cancel()
     }
 }
 
@@ -108,6 +108,8 @@ private final class MessageSequence {
  Nodes without samples and without children (e.g. in responses to requests with `count = 0`)
  are transmitted as messages without data, so that the structure of the tree is preserved.
 
+ If the messages of a response contain no `count`, then the response is considered complete
+ once no further messages arrive within the idle timeout.
  If a response is not complete within the response timeout, then the messages received so far are transmitted
  as a complete response (best effort). Further messages of the response are dropped.
  */
@@ -135,6 +137,9 @@ public actor DataMessageSplitter {
     /// The number of seconds to wait for all messages of a response
     private let responseTimeout: TimeInterval
 
+    /// The number of seconds to wait for further messages of a response without a count
+    private let idleTimeout: TimeInterval
+
     /**
      Wrap a connection to transmit responses as simple value messages.
      - Parameter connection: The connection for which to split outgoing messages
@@ -143,11 +148,14 @@ public actor DataMessageSplitter {
      Further incoming messages are dropped. Set to `0` to disable buffering.
      - Parameter responseTimeout: The number of seconds to wait for all messages of a response.
      After the timeout, the messages received so far are transmitted, and later messages of the response are dropped.
+     - Parameter idleTimeout: The number of seconds to wait for further messages of a response, if the messages contain no `count`.
+     After the timeout, the response is transmitted, and later messages of the response are dropped.
      */
-    public init(wrapping connection: MessageConnection, logger: Logger? = nil, pendingMessageLimit: Int = 100, responseTimeout: TimeInterval = 30.0) async {
+    public init(wrapping connection: MessageConnection, logger: Logger? = nil, pendingMessageLimit: Int = 100, responseTimeout: TimeInterval = 30.0, idleTimeout: TimeInterval = 1.0) async {
         self.connection = connection
         self.log = logger
         self.responseTimeout = responseTimeout
+        self.idleTimeout = idleTimeout
         self.pending = ReceiverBuffer(limit: pendingMessageLimit)
         await connection.setReceiver(self).wait()
     }
@@ -187,6 +195,14 @@ public actor DataMessageSplitter {
 
         guard sequence.isComplete else {
             // Wait for remaining messages (or the timeout)
+            if sequence.isFlushed {
+                // Late messages are only dropped
+            } else if sequence.isWaitingWithUnknownCount {
+                // Without a count, the response is complete once no further messages arrive
+                startIdleTimeout(for: sequence)
+            } else {
+                sequence.idleTimeout?.cancel()
+            }
             return
         }
         remove(sequence: sequence)
@@ -232,6 +248,45 @@ public actor DataMessageSplitter {
     }
 
     /**
+     Start (or restart) the idle timeout for a response without a count.
+     - Parameter sequence: The sequence of the response
+     */
+    private func startIdleTimeout(for sequence: MessageSequence) {
+        sequence.idleTimeout?.cancel()
+        sequence.idleTimeoutGeneration += 1
+        let generation = sequence.idleTimeoutGeneration
+        let seconds = idleTimeout
+        let request = sequence.request
+        let identifier = ObjectIdentifier(sequence)
+        sequence.idleTimeout = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
+            guard !Task.isCancelled, let self else {
+                return
+            }
+            await self.reachedIdleTimeout(forRequest: request, sequence: identifier, generation: generation)
+        }
+    }
+
+    /**
+     Handle the idle timeout of a response without a count.
+
+     The messages received so far are sent as the complete response,
+     and the sequence is kept until the response timeout to drop late messages of the response.
+     */
+    private func reachedIdleTimeout(forRequest request: Int, sequence identifier: ObjectIdentifier, generation: Int) async {
+        guard let sequence = outgoingMessages[request],
+              ObjectIdentifier(sequence) == identifier,
+              sequence.idleTimeoutGeneration == generation,
+              !sequence.isFlushed else {
+            return
+        }
+        sequence.isFlushed = true
+        sequence.timeout?.cancel()
+        startTimeout(for: sequence)
+        await send(sequence: sequence)
+    }
+
+    /**
      Handle the timeout of an incomplete response.
 
      On the first timeout, the messages received so far are sent as the response (best effort),
@@ -247,8 +302,9 @@ public actor DataMessageSplitter {
             remove(sequence: sequence)
             return
         }
-        log?.warning("Response to request \(sequence.request) incomplete after timeout (\(sequence.received) of \(sequence.total) messages), sending partial response")
+        log?.warning("Response to request \(sequence.request) incomplete after timeout (\(sequence.progressDescription)), sending partial response")
         sequence.isFlushed = true
+        sequence.idleTimeout?.cancel()
         startTimeout(for: sequence)
         await send(sequence: sequence)
     }
@@ -271,7 +327,7 @@ public actor DataMessageSplitter {
      Remove a tracked response from the cache after completion.
      */
     private func remove(sequence: MessageSequence) {
-        sequence.timeout?.cancel()
+        sequence.cancelTimeouts()
         if outgoingMessages[sequence.request] === sequence {
             outgoingMessages[sequence.request] = nil
         }
@@ -282,7 +338,7 @@ public actor DataMessageSplitter {
      */
     private func removeAll() {
         for sequence in outgoingMessages.values {
-            sequence.timeout?.cancel()
+            sequence.cancelTimeouts()
         }
         outgoingMessages.removeAll()
     }

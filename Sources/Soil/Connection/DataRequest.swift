@@ -35,6 +35,17 @@ final class DataRequest {
     /// The number of received and expected response messages
     private var progress = ResponseProgress()
 
+    /// The task completing the request if no further messages arrive while the expected count is unknown
+    private var idleTimeout: Task<Void, Never>?
+
+    /**
+     The number of times the idle timeout was started.
+
+     Used to ignore idle timeouts which were replaced by a later one,
+     but already finished waiting before they were canceled.
+     */
+    private(set) var idleTimeoutGeneration = 0
+
     /**
      Create a request for tracking
      */
@@ -63,6 +74,7 @@ final class DataRequest {
      */
     func finish() {
         timeout.cancel()
+        idleTimeout?.cancel()
         // Here we need get the tree for the correct path,
         // not the tree at the root
         let tree = self.tree.existingNode(for: path) ?? SampleTree()
@@ -163,6 +175,36 @@ final class DataRequest {
             // Reverse order (start is exclusive, end is inclusive), no samples if both are equal
             return time >= end && time < start
         }
+    }
+
+    /**
+     Indicate if messages of the response were received, but none of them contained a count.
+
+     The request should then be completed once no further messages arrive within an idle timeout.
+     */
+    var isWaitingWithUnknownCount: Bool {
+        progress.isWaitingWithUnknownCount
+    }
+
+    /**
+     Replace the idle timeout of the request.
+
+     The previous idle timeout is canceled.
+     - Parameter makeTask: A closure creating the new timeout task, which receives the generation of the timeout.
+     */
+    func restartIdleTimeout(_ makeTask: (_ generation: Int) -> Task<Void, Never>) {
+        idleTimeout?.cancel()
+        idleTimeoutGeneration += 1
+        idleTimeout = makeTask(idleTimeoutGeneration)
+    }
+
+    /**
+     Cancel the idle timeout, e.g. once the expected number of messages is known.
+     */
+    func cancelIdleTimeout() {
+        idleTimeout?.cancel()
+        idleTimeout = nil
+        idleTimeoutGeneration += 1
     }
 
     /**

@@ -6,7 +6,10 @@
  The largest received count is therefore used as the expected number of messages.
 
  A response is complete once at least as many messages were received as expected.
- If no count was received, then the response never completes, and the requester has to wait for a timeout.
+
+ Responders may also omit the count, if they can't determine it.
+ If messages were received, but none contained a count, then the requester can't know if more messages follow.
+ It should then wait until no further messages arrive for some time (see ``isWaitingWithUnknownCount``).
  */
 struct ResponseProgress {
 
@@ -29,6 +32,15 @@ struct ResponseProgress {
         // The count may increase, if the responder can't determine the total in advance.
         // A smaller count is ignored, since the messages may arrive in any order
         expectedMessages = max(count, expectedMessages ?? count)
+    }
+
+    /**
+     Indicate if messages were received, but none of them contained a count.
+
+     The response is then considered complete once no further messages arrive within an idle timeout.
+     */
+    var isWaitingWithUnknownCount: Bool {
+        expectedMessages == nil && receivedMessages > 0
     }
 
     /// Indicate if all expected messages of the response were received
