@@ -35,8 +35,7 @@ let sample = await remoteStorage.currentSample(for: path)
 // sample?.value == .integer(123)
 ```
 
-> Note: The concrete socket/websocket wiring that produces a ``StreamConnection`` is **not**
-> bundled in this core package yet. Provide your own transport, or adapt an existing byte stream to that protocol.
+> Note: The `SoilSocket` library of this package provides TCP connections which conform to ``StreamConnection``.
 
 ### Subscriptions
 

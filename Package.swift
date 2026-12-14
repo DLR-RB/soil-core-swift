@@ -23,6 +23,10 @@ let package = Package(
             name: "SoilFileStorage",
             targets: ["SoilFileStorage"]
         ),
+        .library(
+            name: "SoilSocket",
+            targets: ["SoilSocket"]
+        ),
     ],
     targets: [
         .target(
@@ -34,6 +38,11 @@ let package = Package(
             dependencies: ["Soil"],
             swiftSettings: swiftSettings
         ),
+        .target(
+            name: "SoilSocket",
+            dependencies: ["Soil"],
+            swiftSettings: swiftSettings
+        ),
         .testTarget(
             name: "SoilTests",
             dependencies: ["Soil"],
@@ -42,6 +51,11 @@ let package = Package(
         .testTarget(
             name: "SoilFileStorageTests",
             dependencies: ["Soil", "SoilFileStorage"],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "SoilSocketTests",
+            dependencies: ["Soil", "SoilSocket"],
             swiftSettings: swiftSettings
         ),
     ]

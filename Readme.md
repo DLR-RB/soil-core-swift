@@ -39,12 +39,13 @@ The core protocols are:
 | `Observable`     | Tracks and responds to subscriptions.                              |
 | `Distributor`    | Forwards data to attached receivers.                               |
 
-The package contains two libraries:
+The package contains three libraries:
 
 | Product           | Description                                                        |
 | ----------------- | ------------------------------------------------------------------ |
 | `Soil`            | The core protocols, primitives, in-memory storage and connections. |
 | `SoilFileStorage` | A storage that persists the data in a directory tree on disk.      |
+| `SoilSocket`      | A TCP client and server to use components over a network.          |
 
 ## Installation
 
@@ -53,7 +54,7 @@ Add the package as a dependency in your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/DLR-RB/soil-core-swift.git", from: "1.0.1")
+    .package(url: "https://github.com/DLR-RB/soil-core-swift.git", from: "1.1.0")
 ],
 ```
 
@@ -66,6 +67,7 @@ targets: [
         dependencies: [
             .product(name: "Soil", package: "soil-core-swift"),
             .product(name: "SoilFileStorage", package: "soil-core-swift"), // Optional
+            .product(name: "SoilSocket", package: "soil-core-swift"), // Optional
         ]
     )
 ]
@@ -120,9 +122,11 @@ let client = await clientConnection.apply(framing: SyncByteLengthFraming(), enco
 let remoteStorage = await RemoteStorage(connection: client)
 ```
 
-> **Note:** The concrete socket/websocket wiring that produces a `StreamConnection` is **not**
-> bundled in this core package yet. Provide your own transport (any type conforming to
-> `StreamConnection`), or adapt an existing byte stream to that protocol.
+The `SoilSocket` library provides these connections over TCP, using `TcpServer` and `TcpClient`.
+The connections are neither encrypted nor authenticated, so only use them in trusted networks.
+
+> **Note:** For WebSockets there is a [separate package](https://christophhagen.de/soil-websocket-swift).
+> For other transports, provide a type conforming to `StreamConnection` or `FrameConnection`.
 
 ### Guides
 
@@ -133,6 +137,7 @@ The documentation contains detailed guides:
 - [Storing Trees](https://swiftpackageindex.com/DLR-RB/soil-core-swift/documentation/soil/storingtrees): Spreading Swift types over a tree of paths
 - [Connecting Components](https://swiftpackageindex.com/DLR-RB/soil-core-swift/documentation/soil/connectingcomponents): Hosting and using components over connections
 - [SoilFileStorage](https://swiftpackageindex.com/DLR-RB/soil-core-swift/documentation/soilfilestorage): Persisting data on disk
+- [SoilSocket](https://swiftpackageindex.com/DLR-RB/soil-core-swift/documentation/soilsocket): TCP connections between components
 
 ## Development
 
@@ -141,7 +146,8 @@ swift build   # compile the library
 swift test    # run the test suite
 ```
 
-The documentation catalogs are located in `Sources/Soil/Soil.docc` and `Sources/SoilFileStorage/SoilFileStorage.docc`.
+The documentation catalogs are located in `Sources/Soil/Soil.docc`, `Sources/SoilFileStorage/SoilFileStorage.docc` and
+`Sources/SoilSocket/SoilSocket.docc`.
 To preview the documentation, open the package in Xcode and select *Product ▸ Build Documentation*.
 
 ## Copyright and license
