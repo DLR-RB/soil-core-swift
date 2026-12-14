@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## 1.1.0 - UNRELEASED
+## 1.1.0
 
 - Adds the `SoilSocket` library with a TCP client and server (`TcpClient`, `TcpServer`, `TcpConnection`), previously developed as the separate package `soil-socket-swift`
 - Fixes multiple receivers being set on the connection of remote components
