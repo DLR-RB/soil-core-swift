@@ -25,7 +25,8 @@ jobs:
 
   docs:
     name: Documentation
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
+    container: swift:6.4
     steps:
       - uses: actions/checkout@v7
       - name: Swift version
@@ -50,7 +51,7 @@ jobs:
           for module in Soil SoilFileStorage SoilSocket; do
             mkdir -p ".build/docs-symbols/$module" .build/docs
             find "$graphs" -name "$module.symbols.json" -o -name "$module@*.symbols.json" | xargs -I{} cp {} ".build/docs-symbols/$module/"
-            xcrun docc convert "Sources/$module/$module.docc" \
+            docc convert "Sources/$module/$module.docc" \
               --additional-symbol-graph-dir ".build/docs-symbols/$module" \
               --fallback-display-name "$module" \
               --fallback-bundle-identifier "$module" \
