@@ -228,6 +228,16 @@ struct JsonReader {
     }
 
     /**
+     Read the seconds of a timestamp.
+
+     JSON has no infinity, so numbers outside of the range of `Double` are clamped to its largest finite values.
+     */
+    mutating func readTimestampSeconds() throws -> Double {
+        let value = try readDouble(allowingOverflow: true)
+        return min(max(value, -.greatestFiniteMagnitude), .greatestFiniteMagnitude)
+    }
+
+    /**
      Read an integer.
 
      Numbers with a fraction or exponent are accepted, if they represent an integer.

@@ -29,7 +29,9 @@ extension Timestamp {
      - Parameter seconds: The seconds since January 1st, 1970 (UTC)
      */
     public init(roundingSecondsSince1970 seconds: Double) {
-        self.init(timeIntervalSince1970: (seconds * 1_000_000).rounded() / 1_000_000)
+        let microseconds = (seconds * 1_000_000).rounded()
+        // Very large values overflow, and have no fraction to round
+        self.init(timeIntervalSince1970: microseconds.isFinite ? microseconds / 1_000_000 : seconds)
     }
 }
 

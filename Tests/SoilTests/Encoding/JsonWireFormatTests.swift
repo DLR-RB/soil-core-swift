@@ -446,13 +446,23 @@ struct JsonWireFormatTests {
 
     @Test("Out of range numbers in message fields are rejected", arguments: [
         #"{"id": 1e30}"#,
-        #"{"time": 1e400}"#,
-        #"{"end": -1e400}"#,
-        #"{"value": 1, "time": 1e400}"#,
-        #"{"samples": [{"value": 1, "time": 1e400}, {"value": 2, "time": 1}]}"#,
     ])
     func messageFieldOverflow(_ json: String) {
         #expect(throws: DecodingError.self) { try decode(json) }
+    }
+
+    @Test("Timestamps out of range are clamped")
+    func timestampOverflow() throws {
+        let largest = Double.greatestFiniteMagnitude
+        let request = try decode(#"{"message": "read", "time": -1e400, "end": 1e400}"#)
+        #expect(request.time?.timeIntervalSince1970 == -largest)
+        #expect(request.end?.timeIntervalSince1970 == largest)
+
+        let data = try decode(#"{"samples": [{"value": 1, "time": 1e400}, {"value": 2, "time": 1e303}]}"#)
+        #expect(data.data.samples.map { $0.timestamp?.timeIntervalSince1970 } == [1e303, largest])
+        // The timestamps can be encoded again
+        let encoded = try JsonMessageEncoding().encode(data)
+        #expect(try JsonMessageEncoding().decode(encoded) == data)
     }
 
     @Test("Out of range type identifiers are rejected", arguments: [

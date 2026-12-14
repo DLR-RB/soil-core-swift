@@ -483,8 +483,8 @@ extension JsonCoding {
                 case .count: fields.count = try max(0, reader.readInt(clamping: true))
                 case .depth: fields.depth = try max(0, reader.readInt(clamping: true))
                 case .id: fields.id = try reader.readInt()
-                case .time: fields.time = try reader.readDouble()
-                case .end: fields.end = try reader.readDouble()
+                case .time: fields.time = try reader.readTimestampSeconds()
+                case .end: fields.end = try reader.readTimestampSeconds()
                 case .samples: fields.samples = try readSamples(from: &reader)
                 case .children: fields.children = try readChildren(from: &reader)
                 case .value:

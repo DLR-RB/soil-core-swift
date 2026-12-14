@@ -109,6 +109,16 @@ struct BinaryMessageEncodingTests {
         #expect(try encoding.encode(message) == Data([0x60, 0x01, 0x01, 0x61]))
     }
 
+    @Test("Very large timestamps stay finite")
+    func largeTimestamps() throws {
+        // A request with a start time of -1e303 and an end time of 1e303
+        let start = withUnsafeBytes(of: (-1e303).bitPattern.bigEndian) { Array($0) }
+        let end = withUnsafeBytes(of: (1e303).bitPattern.bigEndian) { Array($0) }
+        let message = try encoding.decode(Data([0x23] + start + end + [0x00]))
+        #expect(message.time?.timeIntervalSince1970 == -1e303)
+        #expect(message.end?.timeIntervalSince1970 == 1e303)
+    }
+
     @Test("Non-finite timestamps are rejected")
     func nonFiniteTimestamps() {
         #expect(throws: EncodingError.self) {

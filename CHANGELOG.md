@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## Unreleased
+
+- The JSON encodings clamp timestamps which are too large for a `Double`, instead of rejecting them
+- Very large timestamps no longer become infinite when they are decoded
+
 ## 1.0.3
 
 - Fixes multiple receivers being set on the connection of remote components
