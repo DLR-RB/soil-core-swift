@@ -2,6 +2,13 @@ import Foundation
 
 /**
  Encapsulate a remote component that provides storage to treat it like a local storage.
+
+ ### Responses
+
+ Requests are completed once all messages of the response are received, as indicated by their `count`.
+ If the messages of a response contain no `count`, then the request is completed once no further messages
+ arrive within the idle timeout.
+ In any case, the request is completed after the request timeout with the data received so far.
  */
 public actor RemoteStorage {
 
@@ -14,18 +21,39 @@ public actor RemoteStorage {
     /// The number of seconds until a request times out
     private let requestTimeout: TimeInterval
 
+    /// The number of seconds to wait for further messages of a response without a count
+    private let idleTimeout: TimeInterval
+
     /**
      Connect to a remote storage.
      - Parameter connection: The connection to the storage.
      - Parameter requestTimeout: The number of seconds to wait for each request
+     - Parameter idleTimeout: The number of seconds to wait for further messages of a response,
+       if the received messages contain no `count`. Choose a larger value for connections with a high latency.
      */
-    public init(connection: any MessageConnection, requestTimeout: TimeInterval = 30.0) async {
+    public init(connection: any MessageConnection, requestTimeout: TimeInterval = 30.0, idleTimeout: TimeInterval = 1.0) async {
+        await self.init(connection: connection, requestTimeout: requestTimeout, idleTimeout: idleTimeout, receivingFromConnection: true)
+    }
+
+    /**
+     Connect to a remote storage.
+     - Parameter connection: The connection to the storage.
+     - Parameter requestTimeout: The number of seconds to wait for each request
+     - Parameter idleTimeout: The number of seconds to wait for further messages of a response without a `count`
+     - Parameter receivingFromConnection: Set to `false` if the messages of the connection are delivered by another receiver.
+       This prevents intermediate receivers being set on the connection,
+       which would receive messages held by the connection (e.g. for ``RemoteObservableStorage``).
+     */
+    init(connection: any MessageConnection, requestTimeout: TimeInterval = 30.0, idleTimeout: TimeInterval = 1.0, receivingFromConnection: Bool) async {
         self.connection = connection
         self.requests = .init()
         self.requestTimeout = requestTimeout
+        self.idleTimeout = idleTimeout
 
         // Register to receive messages from the component
-        await connection.setReceiver(self).wait()
+        if receivingFromConnection {
+            await connection.setReceiver(self).wait()
+        }
     }
 
     /**
@@ -47,13 +75,39 @@ public actor RemoteStorage {
      */
     private func startRequestTimeout(seconds: Double, id: Int) -> Task<Void, Never> {
         Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
 
             guard !Task.isCancelled, let self else {
                 return
             }
             await self.reachedTimeout(forRequest: id)
         }
+    }
+
+    /**
+     Create a task that completes a request if no further messages arrive.
+     - Parameter id: The id of the request
+     - Parameter generation: The generation of the idle timeout, to ignore timeouts which were replaced
+     */
+    private func startIdleTimeout(id: Int, generation: Int) -> Task<Void, Never> {
+        let seconds = idleTimeout
+        return Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
+
+            guard !Task.isCancelled, let self else {
+                return
+            }
+            await self.reachedIdleTimeout(forRequest: id, generation: generation)
+        }
+    }
+
+    /**
+     Callback function executed when no further messages of a response without a count arrived.
+     - Parameter id: The request to complete
+     - Parameter generation: The generation of the idle timeout
+     */
+    private func reachedIdleTimeout(forRequest id: Int, generation: Int) {
+        requests.reachedIdleTimeout(request: id, generation: generation)
     }
 
     /**
@@ -116,7 +170,19 @@ extension RemoteStorage: MessageReceiver {
     }
 
     private func didReceive(data: Message) {
-        requests.didReceive(data)
+        guard let request = requests.didReceive(data), let id = data.id else {
+            // Not part of a response, or the request is completed
+            return
+        }
+        guard request.isWaitingWithUnknownCount else {
+            // The expected number of messages is known, so the request completes with the last message
+            request.cancelIdleTimeout()
+            return
+        }
+        // Without a count, the request completes once no further messages arrive
+        request.restartIdleTimeout { generation in
+            startIdleTimeout(id: id, generation: generation)
+        }
     }
 }
 

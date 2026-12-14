@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.0.3
+
+- Fixes multiple receivers being set on the connection of remote components
+- Fixes `DataMessageSplitter` dropping nodes without samples from responses (e.g. for requests with `count = 0`)
+- Adds a configurable response timeout to `DataMessageSplitter`, after which incomplete responses are sent
+- Fixes responses to requests being forwarded to the subscription receiver of remote components
+- Adds an idle timeout (`idleTimeout`, 1 second by default) to `RemoteStorage`, `RemoteObservableStorage` and `DataMessageSplitter`: Responses without a `count` are complete once no further messages arrive, instead of waiting for the full request timeout (or, in `DataMessageSplitter`, being sent after the first message)
+
 ## 1.0.2
 
 - Fixes an issue with dropped messages when hosting components
